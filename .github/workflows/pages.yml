@@ -1,0 +1,61 @@
+name: Test and publish the game
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the Godot 4.6.1 editor and matching web templates
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          base=https://github.com/godotengine/godot/releases/download/4.6.1-stable
+          curl -fsSL --retry 3 "$base/Godot_v4.6.1-stable_linux.x86_64.zip" -o editor.zip
+          curl -fsSL --retry 3 "$base/Godot_v4.6.1-stable_export_templates.tpz" -o templates.tpz
+          sha256sum -c <<'CHECKSUMS'
+          cecd0cb6b55e931318a9d7237dc4197d69ea914966787a454808523626e2789f  editor.zip
+          e6d372afd4fdfaae9571eb5e3568afcd96ce6db9a569244034154faf0ac69875  templates.tpz
+          CHECKSUMS
+          unzip -q editor.zip
+          chmod +x Godot_v4.6.1-stable_linux.x86_64
+          echo "GODOT_BIN=$RUNNER_TEMP/Godot_v4.6.1-stable_linux.x86_64" >> "$GITHUB_ENV"
+          dest="$HOME/.local/share/godot/export_templates/4.6.1.stable"
+          mkdir -p "$dest"
+          unzip -jq templates.tpz 'templates/web_*.zip' -d "$dest"
+          test -s "$dest/web_nothreads_release.zip"
+      - name: Test the game
+        run: ./tools/test.sh
+      - name: Export the single-threaded web build
+        run: ./tools/export.sh
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: web
+  deploy:
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Publish to GitHub Pages
+        id: publish
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -1,0 +1,10 @@
+# Oliver’s Dungeon Crawl
+
+Read README.md for the release choices, controls, tests and limitations. Update BACKLOG.md as work lands. This existing repository is the project root.
+
+- Use Godot 4.6.1, GDScript, Compatibility and the Web preset with threads disabled. Prefer explicit preloads and typed local values. Never infer a Variant with `:=`.
+- main.gd owns input dispatch, fixed ticks and screen transitions. core/run.gd coordinates one seeded adventure. Only core/profile.gd writes durable state. Use in-memory profiles in tests and a temporary file for persistence checks. Never load a player's browser profile for automation.
+- dungeon/map.gd creates walkable 32 px tiles, navigation, spawns and the arena for levels 1–3. Coordinates are world pixels. Combat uses dictionaries and publishes events, with no rendering or direct storage access. Keep attack warnings consistent with the hit geometry. Combine damage and healing before resolving death.
+- art/sprites.gd and dungeon/scenery.gd draw the 640×360 world beneath a 960×540 interface. Keep the hand-authored atlas generators and their PNG outputs together. Use assets/CREDITS.md for provenance. See combat/CONTRACT.md for actor and warning fields.
+- Keep unrelated changes separate when working in parallel. Agree on ownership of combat/, dungeon/, art/, core/, ui/ and tests/ first. Integration owns the project file, presets and commits.
+- Run ./tools/test.sh, then ./tools/export.sh. Exercise tests/web.cjs after changes to controls, storage, rendering or HTML. Rerun the full suite for release. Never commit .godot/, output/, private Sound source data, node_modules/ or generated web binaries.

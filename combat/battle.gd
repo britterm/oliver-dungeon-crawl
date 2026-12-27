@@ -1,0 +1,264 @@
+extends RefCounted
+## Deterministic simulation. No scene, save, or input dependencies.
+## A tick publishes a fresh list of events for sound, drops and feedback.
+
+const Data := preload("res://combat/roster.gd")
+const Vitals := preload("res://combat/vitals.gd")
+const Arsenal := preload("res://combat/arsenal.gd")
+const Brain := preload("res://combat/brain.gd")
+
+var map
+var level: int
+var player: Dictionary
+var boss: Dictionary
+var enemies := []
+var in_boss := false
+var events := []
+var warnings := []
+var shots := []
+var effects := []
+var _serial := 0
+var _near := []
+
+func setup(dungeon, floor_number: int, hero: String, stats: Dictionary) -> void:
+	map = dungeon
+	level = floor_number
+	_serial = 0
+	in_boss = false
+	enemies.clear()
+	events.clear()
+	warnings.clear()
+	shots.clear()
+	effects.clear()
+	_near.clear()
+	boss = {}
+	var base: Dictionary = Data.HEROES[hero]
+	player = _actor(hero, map.start, 9.0, base)
+	player.merge({
+		"armor":0.0, "max_hp":float(base.max_hp), "hp":float(base.max_hp),
+		"cooldown":0.0, "dodge_cd":0.0, "roll_dir":Vector2.ZERO, "guard":0.0,
+		"attack_cd":0.0
+	})
+	player.hero = true
+	update_stats(stats)
+	player.hp = player.max_hp
+	for spawn in map.spawns:
+		var spec: Dictionary = Data.MONSTERS[spawn.kind]
+		var is_boss: bool = spec.role == "boss"
+		var radius := 17.0 if is_boss else (12.0 if spec.role == "smash" else 9.0)
+		var mob := _actor(spawn.kind, spawn.pos, radius, spec)
+		mob.boss = is_boss
+		mob.halo = "" if is_boss else spawn.halo
+		if mob.halo == "blue":
+			mob.speed *= Data.HALO_POWER
+		elif mob.halo == "red":
+			mob.damage *= Data.HALO_POWER
+		var hp: float = spec.hp * (Data.HALO_POWER if mob.halo == "green" else 1.0)
+		mob.merge({
+			"hp":hp, "max_hp":hp, "plan":[], "timer":0.0, "recovery":0.0,
+			"intent":0, "awake":false, "home":spawn.pos, "steer":Vector2.ZERO,
+			"steer_cd":0.0, "rest":0.30 + (_serial % 5) * 0.07
+		})
+		if is_boss:
+			boss = mob
+		enemies.append(mob)
+
+func _actor(kind: String, pos: Vector2, radius: float, spec: Dictionary) -> Dictionary:
+	_serial += 1
+	return {
+		"id":_serial, "kind":kind, "pos":pos, "radius":radius, "hero":false,
+		"halo":"", "boss":false, "speed":float(spec.speed), "damage":float(spec.damage),
+		"aim":Vector2.RIGHT, "moving":false, "mode":0, "swing":0.0, "flash":0.0,
+		"dodge":0.0, "slow":0.0, "charge":0.0, "tint":spec.tint,
+		"hurt":0.0, "heal":0.0, "push":Vector2.ZERO
+	}
+
+func update_stats(stats: Dictionary) -> void:
+	player.max_hp = float(stats.max_hp)
+	player.damage = float(stats.damage)
+	player.armor = float(stats.armor)
+	player.hp = minf(player.hp, player.max_hp)
+
+func tick(dt: float, cmd: Dictionary) -> void:
+	events.clear()
+	if player.hp <= 0.0 or dt <= 0.0:
+		return
+	# Single-use inputs must not repeat when catching up a slow frame.
+	player.heal += maxf(0.0, cmd.get("heal", 0.0))
+	var steps := maxi(1, ceili(dt * 30.0))
+	for i in steps:
+		_step(dt / steps, cmd, i == 0 and cmd.get("dodge", false))
+		if player.hp <= 0.0:
+			break
+
+func _step(dt: float, cmd: Dictionary, dodge: bool) -> void:
+	warnings.clear()
+	for i in range(effects.size() - 1, -1, -1):
+		effects[i].progress += dt / effects[i].duration
+		if effects[i].progress >= 1.0:
+			effects.remove_at(i)
+	_drive(dt, cmd, dodge)
+	_engagement()
+	Arsenal.use(self, dt, cmd)
+	_engagement() # A lunge can carry the hero across the boundary.
+	_near.clear()
+	for m in enemies:
+		if m.boss:
+			if in_boss:
+				_near.append(m)
+		elif m.pos.distance_squared_to(player.pos) < 570.0 * 570.0 or m.awake or m.flash > 0.0 or m.hurt > 0.0:
+			_near.append(m)
+	for m in _near:
+		_recover(m, dt)
+		Brain.act(self, m, dt, _near)
+	_advance_shots(dt)
+	_settle(dt)
+
+func _engagement() -> void:
+	var engaged: bool = not boss.is_empty() and boss.hp > 0.0 and map.boss_room.has_point(player.pos)
+	if in_boss and not engaged:
+		# No invisible attacks at the doorway, and no reset to full health.
+		boss.plan.clear()
+		boss.charge = 0.0
+		boss.rest = 0.42
+		boss.moving = false
+		boss.flash = 0.0
+		_clear_boss_shots()
+	in_boss = engaged
+
+func _clear_boss_shots() -> void:
+	for i in range(shots.size() - 1, -1, -1):
+		if shots[i].boss:
+			shots.remove_at(i)
+
+func _recover(a: Dictionary, dt: float) -> void:
+	a.flash = maxf(0.0, a.flash - dt * 7.5)
+	a.swing = maxf(0.0, a.swing - dt * 4.7)
+	a.slow = maxf(0.0, a.slow - dt)
+
+func _drive(dt: float, cmd: Dictionary, dodge: bool) -> void:
+	_recover(player, dt)
+	player.cooldown = maxf(0.0, player.cooldown - dt)
+	player.attack_cd = maxf(0.0, player.attack_cd - dt)
+	player.guard = maxf(0.0, player.guard - dt)
+	player.dodge_cd = maxf(0.0, player.dodge_cd - dt)
+	player.dodge = maxf(0.0, player.dodge - dt / Data.DODGE_TIME)
+	var aim: Vector2 = cmd.get("aim", Vector2.ZERO)
+	if aim.length_squared() > 0.001:
+		player.aim = aim.normalized()
+	var move: Vector2 = cmd.get("move", Vector2.ZERO)
+	move = move.limit_length(1.0)
+	if dodge and player.dodge_cd <= 0.0 and not move.is_zero_approx():
+		player.dodge_cd = Data.DODGE_COOLDOWN
+		player.dodge = 1.0
+		player.guard = maxf(player.guard, Data.DODGE_TIME + 0.11)
+		player.roll_dir = move.normalized()
+		events.append({"type":"dodge","pos":player.pos,"kind":player.kind})
+	var velocity: Vector2 = move * player.speed
+	if player.dodge > 0.001:
+		velocity = player.roll_dir * Data.DODGE_SPEED
+	elif cmd.get("sprint", false):
+		velocity *= Data.SPRINT
+	var was: Vector2 = player.pos
+	if not velocity.is_zero_approx():
+		player.pos = map.slide(player.pos, velocity * dt, player.radius)
+	player.moving = player.pos.distance_squared_to(was) > 0.0001
+
+func hurt_player(raw_damage: float) -> void:
+	if player.guard > 0.0:
+		return
+	player.hurt += maxf(1.0, raw_damage - player.armor)
+	player.guard = Data.HURT_GRACE
+
+func hurt_mob(m: Dictionary, amount: float, source: Vector2, push: float, slow: float) -> void:
+	if m.boss and not in_boss:
+		return
+	m.hurt += amount
+	m.awake = true
+	if not m.boss:
+		m.push += source.direction_to(m.pos) * push
+		m.slow = maxf(m.slow, slow)
+
+func _settle(dt: float) -> void:
+	for i in range(enemies.size() - 1, -1, -1):
+		var m: Dictionary = enemies[i]
+		if m.hurt == 0.0 and m.hp == m.max_hp:
+			continue
+		var regen := Data.REGEN_MONSTER
+		if m.boss:
+			regen = 0.0 if in_boss else m.max_hp * Data.REGEN_BOSS_FRACTION
+		_apply_health(m, regen * dt)
+		if m.hp <= 0.0:
+			events.append({"type":"death","boss":m.boss,"kind":m.kind,"pos":m.pos,"actor":m})
+			enemies.remove_at(i)
+			if m.boss:
+				in_boss = false
+				_clear_boss_shots()
+	_apply_health(player, Data.REGEN_PLAYER * dt)
+
+func _apply_health(a: Dictionary, regen: float) -> void:
+	var before: float = a.hp
+	a.hp = Vitals.resolve(before, a.max_hp, a.hurt, a.heal + regen)
+	if a.heal > 0.0:
+		var actual: float = a.hp - Vitals.resolve(before, a.max_hp, a.hurt, regen)
+		if actual > 0.0:
+			events.append({"type":"heal","kind":a.kind,"hero":a.hero,"amount":actual,"pos":a.pos})
+	if a.hurt > 0.0:
+		a.flash = 1.0
+		events.append({"type":"hit","amount":a.hurt,"hero":a.hero,"pos":a.pos,"kind":a.kind})
+	a.heal = 0.0
+	a.hurt = 0.0
+
+func fx(style: String, pos: Vector2, radius: float, color: Color, dir := Vector2.RIGHT, length := 0.0, angle := 0.0, duration := 0.24) -> void:
+	effects.append({
+		"type":style, "pos":pos, "radius":radius, "color":color, "dir":dir,
+		"length":length, "angle":angle, "progress":0.0, "duration":duration
+	})
+
+func launch(a: Dictionary, spec: Dictionary, dir: Vector2, damage: float, color: Color) -> void:
+	shots.append({
+		"type":spec.style, "pos":a.pos, "dir":dir, "radius":spec.get("width", 4.0),
+		"color":color, "hero":a.hero, "boss":a.boss, "damage":damage,
+		"speed":spec.speed, "left":spec.reach, "splash":spec.get("splash", 0.0),
+		"pierce":spec.get("pierce", false), "hit":{}
+	})
+
+func _advance_shots(dt: float) -> void:
+	for i in range(shots.size() - 1, -1, -1):
+		var s: Dictionary = shots[i]
+		var motion := minf(s.left, s.speed * dt)
+		var start: Vector2 = s.pos
+		var next: Vector2 = start + s.dir * motion
+		s.left -= motion
+		if not map.clear(s.pos, next):
+			s.left = 0.0
+		else:
+			s.pos = next
+			if s.hero:
+				for m in _near:
+					if m.id in s.hit or not _crosses(start, s, m):
+						continue
+					if s.splash <= 0.0:
+						hurt_mob(m, s.damage, s.pos, 0.0, 0.0)
+					s.hit[m.id] = true
+					if not s.pierce:
+						s.left = 0.0
+						break
+			elif _crosses(start, s, player):
+				hurt_player(s.damage)
+				s.left = 0.0
+		if s.left <= 0.0:
+			if s.splash > 0.0:
+				for m in _near:
+					if m.pos.distance_to(s.pos) <= s.splash + m.radius and map.clear(s.pos, m.pos):
+						hurt_mob(m, s.damage, s.pos, 0.0, 0.0)
+				fx("ring", s.pos, s.splash, s.color)
+			shots.remove_at(i)
+
+
+func _crosses(start: Vector2, shot: Dictionary, actor: Dictionary) -> bool:
+	# A fast arrow can leave a point-blank foe behind in one 30 Hz step.
+	# Sweep the entire segment and reject contact across a wall corner.
+	var reach: float = actor.radius + shot.radius
+	var point := Geometry2D.get_closest_point_to_segment(actor.pos, start, shot.pos)
+	return point.distance_squared_to(actor.pos) <= reach * reach and map.clear(point, actor.pos)

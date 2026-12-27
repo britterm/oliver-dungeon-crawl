@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="license" href="index.licenses.txt">
+<title>$GODOT_PROJECT_NAME</title>
+<style>
+  * { box-sizing:border-box }
+  body {
+    background:#090817; color:#fff3ca; margin:0; overflow:hidden; height:100vh;
+    display:grid; place-items:center; font:600 16px/1.5 ui-monospace,monospace;
+  }
+  canvas {
+    width:min(100vw,177.777778vh); height:min(56.25vw,100vh);
+    outline:none; touch-action:none; display:block;
+  }
+  #splash {
+    position:fixed; inset:0; display:grid; align-content:center; justify-items:center;
+    text-align:center; gap:18px; background:radial-gradient(#302246,#100d25 65%);
+  }
+  svg { width:90px; filter:drop-shadow(0 5px 0 #090817) }
+  h1 { margin:0; padding:0 1em; font-size:clamp(20px,3vw,36px); text-shadow:0 3px #8d402c }
+  #status { color:#fdd373; max-width:40em; padding:0 1em }
+  progress {
+    appearance:none; border:3px solid #0c0b1c; outline:2px solid #837095;
+    background:#17122a; width:min(72vw,330px); height:18px; accent-color:#ffc44d;
+  }
+  progress::-webkit-progress-bar { background:#17122a }
+  progress::-webkit-progress-value { background:#ffc44d; box-shadow:inset 0 3px #ffeb95 }
+  progress::-moz-progress-bar { background:#ffc44d; box-shadow:inset 0 3px #ffeb95 }
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas" width="1280" height="720" tabindex="0" aria-label="Oliver’s dungeon"></canvas>
+<section id="splash">
+  <svg viewBox="0 0 24 16" aria-hidden="true" shape-rendering="crispEdges">
+    <path fill="#c57132" d="M2 5h2v2h2v2h2V7h2V5h1V2h2v3h1v2h2v2h2V7h2V5h2v5h-1v5H3v-5H2z"/>
+    <path fill="#ffce54" d="M2 4h2v2h2v2h2V6h2V4h1V1h2v3h1v2h2v2h2V6h2V4h2v5h-1v4H3V9H2z"/>
+    <path fill="#fff5ad" d="M3 11h18v1H3zM1 3h3v2H1zm19 0h3v2h-3zM11 0h2v3h-2z"/>
+    <path fill="#ab385b" d="M11 6h2v1h1v2h-1v1h-2V9h-1V7h1z"/>
+    <path fill="#ff9e9c" d="M11 7h2v1h-2z"/>
+  </svg>
+  <h1>The Dungeon Crawl Game</h1>
+  <progress id="meter" aria-label="Loading the dungeon"></progress>
+  <div id="status" role="status">Lighting the torches…</div>
+  <noscript>Enable JavaScript to play.</noscript>
+</section>
+<script src="$GODOT_URL"></script>
+<script>
+const config = $GODOT_CONFIG;
+const canvas = document.querySelector('#canvas');
+const meter = document.querySelector('#meter');
+
+// Match Godot's viewport to the visible 16:9 rectangle. Cap backing pixels on
+// Retina displays to avoid rendering the pixel art at a wasteful resolution.
+function fit() {
+  const unit = Math.max(1, Math.min(120, Math.round(canvas.clientWidth * devicePixelRatio / 16)));
+  if (canvas.width !== unit * 16) {
+    canvas.width = unit * 16;
+    canvas.height = unit * 9;
+  }
+}
+fit();
+window.addEventListener('resize', fit);
+canvas.addEventListener('pointerdown', () => canvas.focus());
+canvas.addEventListener('contextmenu', event => event.preventDefault());
+canvas.addEventListener('keydown', event => {
+  if (['Tab', 'Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.code))
+    event.preventDefault();
+});
+async function boot() {
+  const missing = Engine.getMissingFeatures({threads: false});
+  if (missing.length)
+    throw new Error('This browser needs ' + missing.join(', ') + '. Try a desktop browser with WebGL 2 enabled.');
+  const engine = new Engine(config);
+  await engine.startGame({canvas, onProgress(current, total) {
+    if (total > 0) {
+      meter.max = total;
+      meter.value = current;
+    }
+  }});
+  document.querySelector('#splash').remove();
+  canvas.focus();
+}
+boot().catch(error => {
+  console.error(error);
+  meter.hidden = true;
+  document.querySelector('#status').textContent = 'Could not open the dungeon. ' + (error.message || error);
+});
+</script>
+</body>
+</html>

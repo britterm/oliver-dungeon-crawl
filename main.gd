@@ -1,0 +1,253 @@
+extends Node
+const Controls = preload("res://core/controls.gd")
+const Profile = preload("res://core/profile.gd")
+const Run = preload("res://core/run.gd")
+const Roster = preload("res://combat/roster.gd")
+const Eco = preload("res://core/economy.gd")
+var world = preload("res://ui/world.gd").new()
+var ui = preload("res://ui/interface.gd").new()
+var sound = preload("res://core/sound.gd").new()
+var sprites = preload("res://art/sprites.gd").new()
+var profile
+var pilot
+var spectator_profile
+var demo_accumulator := 0.0
+var blur_callback
+var inspect := false
+var seed_override := 0
+var run
+var hero := "knight"
+var screen := "title"
+var return_to := "title"
+var ignore_click := false
+var ending := 0.0
+var note := ""
+var note_time := 0.0
+var now := 0.0
+var last_hit := -1.0
+var last_foe := -1.0
+
+func _ready():
+	Controls.install()
+	profile=Profile.new(Profile.STORE)
+	world.sprites=sprites
+	world.visible=false
+	ui.game=self
+	add_child(world)
+	add_child(ui)
+	add_child(sound)
+	sound.setup(profile.prefs)
+	get_window().focus_exited.connect(_lost_focus)
+	if OS.has_feature("web"):
+		blur_callback=JavaScriptBridge.create_callback(_lost_focus)
+		JavaScriptBridge.get_interface("window").addEventListener("blur",blur_callback)
+		inspect=bool(JavaScriptBridge.eval("new URLSearchParams(location.search).get('inspect')==='1'"))
+		seed_override=int(JavaScriptBridge.eval("Number(new URLSearchParams(location.search).get('seed')) || 0"))
+		JavaScriptBridge.eval("""(() => {
+			const c=document.querySelector('canvas');
+			if(!c) return;
+			c.addEventListener('contextmenu',e=>e.preventDefault());
+			window.addEventListener('keydown',e=>{
+				if(document.activeElement===c && (['Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code) ||
+				 (e.ctrlKey && ['KeyW','KeyA','KeyS','KeyD','KeyE','KeyQ','KeyF'].includes(e.code)))) e.preventDefault();
+			},{capture:true});
+		})()""",true)
+
+func _lost_focus(_event=null):
+	if screen=="play" and not pilot:
+		for action_name in Controls.KEYS: Input.action_release(action_name)
+		Input.action_release("fire")
+		change("pause")
+
+func change(page:String):
+	screen=page
+	ignore_click=true
+	ui.reset()
+	note_time=0
+	Input.mouse_mode=Input.MOUSE_MODE_HIDDEN if page=="play" else Input.MOUSE_MODE_VISIBLE
+	if page=="title":
+		if pilot:
+			pilot=null
+			profile=spectator_profile
+			spectator_profile=null
+		run=null
+		world.run=null
+		world.visible=false
+		if not profile.heroes[hero].open: hero="knight"
+
+func tell(text:String):
+	note=text
+	note_time=2.1
+
+func start():
+	if not profile.heroes[hero].open: return
+	var value:=seed_override if seed_override>0 else randi_range(100000,999999)
+	run=Run.new(profile,hero,411 if pilot else value)
+	if pilot:
+		demo_accumulator=0
+		pilot.setup(run.map)
+	world.enter(run)
+	world.visible=true
+	change("play")
+
+func _input(e):
+	if e is InputEventMouseMotion:
+		ui.mouse_nav()
+		return
+	if not (e is InputEventMouseButton or e is InputEventKey) or not e.is_pressed() or e.is_echo(): return
+	sound.activated=true
+	if screen=="ending": return
+	if pilot:
+		if e.is_action_pressed("pause") or screen=="summary" or e is InputEventMouseButton:
+			change("title")
+		return
+	if screen=="play":
+		if e.is_action_pressed("bag"): action("bag")
+		elif e.is_action_pressed("map"): action("map")
+		elif e.is_action_pressed("pause"): action("pause")
+		elif e.is_action_pressed("drink"): action("drink")
+		return
+	if e.is_action_pressed("pause") or (screen=="bag" and e.is_action_pressed("bag")) or (screen=="map" and e.is_action_pressed("map")):
+		action("back")
+	elif e is InputEventMouseButton:
+		if e.button_index==MOUSE_BUTTON_LEFT: ui.click(e.position)
+	elif e.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:
+		ui.accept()
+	elif e.keycode in [KEY_UP,KEY_LEFT,KEY_DOWN,KEY_RIGHT,KEY_TAB]:
+		ui.navigate(e.keycode,e.shift_pressed)
+	elif e.keycode==KEY_H and screen=="bag": action("drink")
+
+func action(id:String):
+	if id=="":return
+	sound.play("back" if id=="back" else "menu")
+	var parts:=id.split("/")
+	match parts[0]:
+		"back":
+			match screen:
+				"controls","settings":change(return_to)
+				"map","pause","bag":change("play")
+				"leave":change("pause")
+				_:change("title")
+		"controls","settings":
+			return_to=screen
+			change(id)
+		"title","pause","bag","map","play","leave","select","shop","unlock":
+			if id=="shop" and not profile.heroes[hero].open: hero="knight"
+			if id=="unlock":
+				for k in profile.heroes:
+					if not profile.heroes[k].open:
+						hero=k
+						break
+			change(id)
+		"hero":
+			hero=parts[1]
+			note_time=0
+		"demo":
+			spectator_profile=profile
+			profile=Profile.new()
+			profile.prefs.shake=spectator_profile.prefs.shake
+			pilot=preload("res://core/pilot.gd").new()
+			hero="knight"
+			start()
+		"start": start()
+		"open":
+			if profile.unlock(hero):
+				ui.selected="start"
+				tell(hero.capitalize()+" joined your party!")
+				sound.play("key")
+			else:tell("You need "+ui.quantity(Eco.price(hero)-profile.keys,"more key")+".")
+		"train":
+			if profile.train(hero,parts[1]):
+				tell("Upgrade saved for "+hero.capitalize()+".")
+				sound.play("pickup")
+			else: tell("Collect more coins in the dungeon.")
+		"exchange":
+			if profile.buy_key():sound.play("key")
+			else:tell("You need %d coins for a key."%Eco.KEY_COST)
+		"drink":
+			var amount:float=profile.drink(hero,run.battle.player)
+			if amount>0:
+				world.reaction({"type":"drink","pos":run.battle.player.pos,"msg":"+%d HP"%ceili(amount)})
+				sound.play("potion")
+				if screen=="bag": tell("Recovered %d HP."%ceili(amount))
+			else:tell("Health is full." if run.battle.player.hp>=run.battle.player.max_hp else "No potions left.")
+		"equip":
+			if profile.equip(hero,parts[1],int(parts[2])):
+				run.battle.update_stats(profile.stats(hero))
+				sound.play("pickup")
+		"temper":
+			if profile.temper(hero,parts[1]):
+				run.battle.update_stats(profile.stats(hero))
+				sound.play("chest")
+				tell("Equipped "+parts[1]+" improved.")
+		"toggle":
+			profile.prefs[parts[1]]=not profile.prefs[parts[1]]
+			profile.save()
+		"volume":
+			profile.prefs[parts[1]]=clampi(profile.prefs[parts[1]]+int(parts[2]),0,100)
+			profile.save()
+			sound.play("coin")
+
+func _physics_process(dt):
+	if screen!="play":return
+	if pilot:
+		# Same simulation, no changes to attributes or encounters. The demo's
+		# entire save lives in memory and never touches a player's progress.
+		var speed:=48.0 if Input.is_action_pressed("sprint") else 1.0
+		demo_accumulator+=dt*speed
+		while demo_accumulator>=1.0/30.0 and screen=="play":
+			demo_accumulator-=1.0/30.0
+			_step(1.0/30.0,pilot.command(run.battle),speed>1)
+		return
+	var aim:Vector2=world.get_local_mouse_position()-run.battle.player.pos
+	var cmd:=Controls.read(aim.normalized(),ignore_click)
+	if not Input.is_action_pressed("fire"):ignore_click=false
+	_step(dt,cmd,false)
+
+func _step(dt:float,cmd:Dictionary,fast:bool):
+	run.tick(dt,cmd)
+	for e in run.events:
+		if e.type=="floor":
+			world.enter(run)
+			if pilot:pilot.setup(run.map)
+		else:world.reaction(e)
+		if not fast:_sound_event(e)
+	world.advance(dt)
+	if run.result!="":
+		if run.result=="defeat":
+			world.reaction({"type":"death","actor":run.battle.player,"pos":run.battle.player.pos,"boss":false})
+		sound.play("key" if run.result=="victory" else "boss",0.8)
+		ending=0.78
+		change("ending")
+
+func _process(dt):
+	now+=dt
+	note_time=maxf(0,note_time-dt)
+	if screen=="ending":
+		ending-=dt
+		world.advance(dt)
+		if ending<=0:change("summary")
+	var track:=0
+	if run!=null:track=3 if run.battle.in_boss else run.level-1
+	sound.mix(dt,track,run!=null and screen!="play")
+	ui.queue_redraw()
+	if inspect:preload("res://core/inspect.gd").publish(self)
+
+func _sound_event(e):
+	match e.type:
+		"hit":
+			if e.hero:sound.play("hurt")
+			elif now-last_hit>0.065:
+				last_hit=now
+				sound.play("hit",randf_range(0.92,1.16))
+		"attack":
+			if e.hero:sound.play(e.kind,0.74 if e.alt else 1.0)
+			elif now-last_foe>0.28:
+				last_foe=now
+				sound.play("foe")
+		"death":
+			if e.boss:sound.play("key")
+			else:sound.play("down",randf_range(0.88,1.1))
+		"pickup":sound.play(e.kind if e.kind in ["coin","key"] else "pickup")
+		"floor":sound.play("key")
+		_:sound.play(e.type)

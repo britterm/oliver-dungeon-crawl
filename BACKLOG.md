@@ -1,0 +1,42 @@
+# Release checklist
+
+Items are marked complete after integration checks. Dependencies appear in parentheses. All work stays at this repository root.
+
+## 1. Foundation
+
+- [x] A1 Capture all sections of Oliver’s v0.3 design, review comments and resolve open decisions. Preserve the confirmed controls and progression.
+- [x] A2 (A1) Establish project, module contracts, test ownership and renderer. Godot 4.6.1 and Web no-threads templates available locally.
+- [x] A3 (A2) Configure InputMap, camera and fixed simulation. WASD and arrows normalize, pointer aims in world coordinates, focus loss pauses, inventory cannot leak clicks.
+
+## 2. Adventure
+
+- [x] B1 (A2) Configure six heroes. Verify different attributes, primary and alternate, Q hold and release, sprint and directional invulnerable dodge with recovery.
+- [x] B2 (B1) Resolve combined HP deltas. Verify simultaneous hit and regen, clamps, no resurrection, ordinary enemies healing during combat, bosses healing only after retreat.
+- [x] B3 (A2) Generate three deterministic floor themes with side rooms, loot, corridors and arenas. Flood test across hundreds of seeds, check walkability, spacing and reproducibility.
+- [x] B4 (B2,B3) Integrate nine enemy types and three different bosses. Verify pursuit, attack warnings, halo icons and stat multipliers, readable health bars and retreat.
+- [x] B5 (B4) Enforce boss gate. One key per kill, including manual pickup. Advance in order, preserve inventory, show final summary, restart after victory or defeat.
+- [x] B6 (B5) Tune base-gear completion for each starter. Measure routes, survival and timing, compare against 5–10 minutes per floor.
+
+## 3. Collections
+
+- [x] C1 (B1) Roll class-specific chests once. Kills yield optional coins, potions, gear or improvements. Test manual and auto-pickup, uncollected loot left behind.
+- [x] C2 (C1) Compare and switch weapons and armor, apply upgrades to individual items, drink capped potions in paused inventory. Collection never equips or consumes.
+- [x] C3 (B1) Add shared wallet, key exchange, permanent tiers and three differently priced unlocks. Reject duplicate, locked, capped and unaffordable transactions.
+- [x] C4 (C2,C3) Save each transaction and carry equipment, potions, upgrades, settings and unlocks independently across defeat, victory, hero switch and reload. Test corrupt data recovery.
+
+## 4. Presentation
+
+- [x] D1 (A3,C3) Title, selection, unlock and training screens. Show costs, wallet and ability previews. Support keyboard and mouse.
+- [x] D2 (B4,C2) Gameplay HUD, navigation, pause and controls, legible charge and boss feedback, clear interactions. Check visual bounds after resizing.
+- [x] D3 (B4) Animate distinct characters, attack arcs, charging, hits, deaths, loot and chest effects. Check against themed terrain.
+- [x] D4 (A2) Integrate original score and sound effects, settings and mute. Confirm browser audio after user input.
+
+## 5. Delivery
+
+- [x] E1 (B6,C4,D1–4) Run fast headless unit and full loop suites. Record coverage, balance observations and remaining limitations.
+- [x] E2 (E1) Export Web single-thread Compatibility. Exercise exported build using Playwright, including actual reload and keyboard/mouse, inspect screenshots and errors.
+- [x] E3 (E2) Provide and verify loopback-only double-click Mac launcher, build instructions, credits, tuning notes, Git history and clean status.
+
+## Release record
+
+All release items passed. See QA.md for measured timings, fixtures and test boundaries. The game ships locally with Mossbell Keep, Glowcap Grotto and Cinder Citadel. Unlock prices are 3, 5 and 7 keys. Extra decisions include class-specific inventories, a collection-only auto-pickup toggle, a safe starter chest, a map and a watchable save-isolated run. The main balance uncertainty is how quickly new human players will progress.

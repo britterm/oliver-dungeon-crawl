@@ -1,0 +1,11 @@
+.godot/
+.DS_Store
+web/*
+!web/.gdignore
+output/
+node_modules/
+*.log
+__pycache__/
+
+# Keep private drafts out of source control.
+/DESIGN.md

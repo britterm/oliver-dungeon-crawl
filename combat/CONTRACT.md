@@ -1,0 +1,8 @@
+# Combat rendering
+
+AGENTS.md fields plus the following. Actor positions are centres, sizes in world pixels, time in seconds. All positions and directions are Vector2, colors are Color values.
+
+- All actors have hero (bool), moving (bool), aim (unit dir), flash (0..1, hit flash), swing (0..1, swing animation), mode (0 primary, 1 alternate, 2 special), charge (0..1, for enemies this is telegraph windup), dodge (0..1), slow (remaining seconds) and tint (signature Color for each actor). flash, swing and dodge count down from 1 to 0. charge counts up to 1. No death state on actor, enemy is removed at death, parent handles death particles. Mobs [slime,pea,boar], [beetle,fairy,golem], [imp,cultist,skeleton] with bosses [frog,mushroom,dragon]. Weapons sword, bow, staff, axe, wand, spear in roster order. 
+- battle.warnings is an Array of {type, pos, dir, length, radius, progress, color}. type is "line" (projectile or line strike from pos to pos + dir * length, half-width radius) or "circle" (danger centered at pos). progress 0..1 counts up to imminent attack. Draw in ground.
+- battle.shots is an Array of {type, pos, dir, radius, color, hero}. type is "arrow" or "orb". hero bool indicates friendly. Draw in air.
+- battle.effects is an Array of {type, pos, dir, length, radius, angle, progress, color}. progress 0..1 counts up to expiry. type "line" (beam from pos to pos + dir * length, half-width radius), "arc" (slash at pos, reach radius, center dir, FULL width in radians angle), "ring" (radial pulse at pos up to radius). Draw in air (or ground if clearer). Parent handles particles, damage numbers, etc.
