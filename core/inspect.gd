@@ -1,7 +1,7 @@
 extends RefCounted
 ## Opt-in, read-only snapshot for browser automation. No input or save mutation.
 static func publish(game):
-	var d:={"screen":game.screen,"hero":game.hero,"coins":game.profile.coins,"keys":game.profile.keys,
+	var d:={"debug":game.debug_mode,"hard":game.profile.prefs.hard,"screen":game.screen,"hero":game.hero,"coins":game.profile.coins,"keys":game.profile.keys,
 		"auto":game.profile.prefs.auto,"music":game.profile.prefs.music,"mute":game.profile.prefs.mute,
 		"gear":game.profile.heroes[game.hero],"demo":game.pilot!=null,"track":game.sound.current}
 	var run=game.run
@@ -10,6 +10,9 @@ static func publish(game):
 		var chest:Dictionary=run.chests[0]
 		d.merge({"hp":a.hp,"max":a.max_hp,"x":a.pos.x,"y":a.pos.y,"dodge":a.dodge_cd,
 			"mode":a.mode,"swing":a.swing,"charge":a.charge,"cooldown":a.cooldown,
+			"stamina":a.stamina,"parry":a.parry_cd,"hardRun":run.hard,
+			"minimap":not run.hard and not run.battle.in_boss and game.screen=="play",
+			"gates":run.map.doors.filter(func(x):return x.open).size(),"reward":run.reward_spawned,
 			"floor":run.level,"time":run.elapsed,"boss":run.battle.in_boss,"kills":run.kills,
 			"defeated":run.bosses,"result":run.result,"opened":chest.open,"levelTime":run.clock,
 			"chestX":chest.pos.x,"chestY":chest.pos.y,"drops":run.drops.size(),"target":run.target().get("action","")})

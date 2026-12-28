@@ -1,4 +1,4 @@
-extends "res://ui/menus.gd"
+extends "res://ui/chart.gd"
 
 func _draw():
 	zones.clear()
@@ -10,7 +10,8 @@ func _draw():
 	elif game.screen not in ["play","ending"]:box(0,0,960,540,Color("07091abe"))
 	match game.screen:
 		"title":title()
-		"select","unlock","shop":heroes()
+		"select","unlock","shop","sell":heroes()
+		"levels":levels()
 		"settings":settings()
 		"controls":controls()
 		"pause":pause()
@@ -46,69 +47,37 @@ func inventory():
 	for n in 2:
 		var slot:String=["weapon","armor"][n]
 		var reagent:String=["whetstone","rivet"][n]
-		var x:=82+n*411
+		var x:=82+n*438
+		var width:=420 if n==0 else 358
 		var idx:int=h.worn[slot]
-		label(slot.capitalize(),x,172,25,GOLD,false)
-		for i in Eco.FORMS.size():
-			var y:=195+i*44
+		label(slot.capitalize(),x,166,25,GOLD,false)
+		for i in Eco.GEAR[slot].size():
+			var y:int=184+i*46
 			var owned:bool=h.gear[slot][i]>=0
 			var worn:bool=idx==i
-			var hot:=lit("equip/%s/%d"%[slot,i],Rect2(x,y,384,37),owned and not worn)
-			slab(Rect2(x,y,384,37),Color("224153") if worn else (RIM if hot else SLATE))
+			var row:=Rect2(x,y,width,42)
+			var hot:=lit("equip/%s/%d"%[slot,i],row,owned and not worn)
+			slab(row,Color("224153") if worn else (RIM if hot else SLATE))
 			if not owned:
-				txt("Undiscovered",x+13,y+18,15,FAINT)
+				txt("Clear a floor for this relic" if i==3 else "Undiscovered",x+13,y+21,15,GOLD if i==3 else FAINT)
 				continue
 			var name_:String=Eco.label(hero,slot,i)
 			if h.gear[slot][i]>0: name_+=" +%d"%h.gear[slot][i]
-			txt(name_,x+13,y+18,15,MINT if worn else TEXT)
+			var unique:bool=slot=="weapon" and i>0
+			txt(name_,x+13,y+(12 if unique else 21),15,MINT if worn else TEXT)
+			if unique:txt(Eco.RELICS[hero][i-1].desc,x+13,y+30,14,FAINT)
 			var delta:int=p.bonus(hero,slot,i)-p.bonus(hero,slot,idx)
 			var diff:="Equip   %s%d"%["+" if delta>=0 else "",delta]
-			txt("Equipped" if worn else diff,x+320,y+18,15,MINT if worn or delta>=0 else ROSE,true)
+			txt("Equipped" if worn else diff,x+width-57,y+(12 if unique else 21),14,MINT if worn or delta>=0 else ROSE,true)
 		var maxed:bool=h.gear[slot][idx]>=Eco.MAX_PLUS
 		var title_:String="Improve  +%d"%Eco.PLUS[slot]
-		button("temper/"+slot,"Maxed" if maxed else title_,x,340,165,34,false,h[reagent]>0 and not maxed)
-		Icon.icon(self,reagent,Vector2(x+195,356))
-		txt(quantity(h[reagent],reagent),x+217,356,15,TEXT)
-	txt("Pick a piece to equip it. Improvements use one whetstone or rivet and stay on that piece.",480,408,15,FAINT,true)
+		button("temper/"+slot,"Maxed" if maxed else title_,x,378,158,34,false,h[reagent]>0 and not maxed)
+		Icon.icon(self,reagent,Vector2(x+186,394))
+		txt(quantity(h[reagent],reagent),x+205,394,15,TEXT)
+		if n==1:txt("Improve the equipped item with one supply.",x+2,343,14,FAINT)
 	button("drink","Drink   +%d HP   [H]"%Eco.HEAL,82,441,228,38,false,h.potion>0 and a.hp<a.max_hp)
 	button("toggle/auto","Auto-pickup   "+("On" if p.prefs.auto else "Off"),343,441,255,38)
 	button("play","Return   [Tab]",632,441,246,38,true)
-
-func _chart(origin:Vector2,size:Vector2,full:bool):
-	var dims:=Vector2(26*5,22*4)*32
-	var locs:=[]
-	for r in run.map.rooms:
-		locs.append((origin+r.get_center()/dims*size).round())
-	for e in run.map.links:
-		var lit_:bool=e.x in run.visits and e.y in run.visits
-		draw_line(locs[e.x],locs[e.y],MINT if lit_ else RIM,5 if full else 2)
-	for i in locs.size():
-		var v:Vector2=locs[i]
-		var w:=50 if full else 9
-		var h:=29 if full else 6
-		var col:=Color("6fa6b6") if i in run.visits else Color("535477")
-		if i==locs.size()-1:col=ROSE if not run.has_key else GOLD
-		box(v.x-w/2.0-1,v.y-h/2.0-1,w+2,h+2,INK)
-		box(v.x-w/2.0,v.y-h/2.0,w,h,col)
-		if full:
-			if i==locs.size()-1:
-				Icon.icon(self,"crown",v,1.45)
-			elif i in run.visits:
-				for chest in run.chests:
-					if run.map.rooms[i].has_point(chest.pos) and not chest.open: Icon.icon(self,"lock",v,1.2)
-		elif i==locs.size()-1:diamond(v.x,v.y,3,GOLD)
-	var you:Vector2=origin+run.battle.player.pos/dims*size
-	diamond(you.x,you.y,9 if full else 5,INK)
-	diamond(you.x,you.y,7 if full else 3,Color.WHITE)
-
-func map_page():
-	panel(94,29,772,482)
-	label(Floors[run.level-1].name,480,71,39)
-	_chart(Vector2(145,98),Vector2(670,290),true)
-	txt("White diamond = you       Crown = boss       Lock = unopened chest in a visited room",480,404,15,FAINT,true)
-	txt("Seed  %d"%run.run_seed,143,463,15,LIGHT)
-	txt("%d / %d rooms"%[run.visits.size(),run.map.rooms.size()],689,463,15,LIGHT)
-	button("play","Return   [M]",368,442,224,41,true)
 
 func hud():
 	var sim=run.battle
@@ -119,11 +88,15 @@ func hud():
 	if a.flash>0:
 		for i in 7:
 			draw_rect(SCREEN.grow(-i*3),Color(1,0.2,0.3,a.flash*(0.28-i*0.036)),false,4)
-	panel(16,15,239,63,Color("16162feb"))
-	game.sprites.portrait(self,hero,Vector2(48,44),1.5,t)
+	panel(16,15,239,85,Color("16162feb"))
+	game.sprites.portrait(self,hero,Vector2(43,45),1.33,t,h.worn.weapon)
 	label(hero.capitalize(),78,34,23,LIGHT,false)
 	txt("%d / %d"%[ceili(a.hp),int(a.max_hp)],202,34,14,TEXT,true)
 	bar(79,53,157,12,a.hp/a.max_hp,ROSE if a.hp/a.max_hp>0.3 else Color("ef3b39"))
+	label("Sprint",79,80,16,GOLD if a.exhausted else MINT,false)
+	bar(124,76,112,8,a.stamina/100.0,GOLD if a.exhausted else MINT)
+	label("Parry",47,79,16,GOLD if a.parry_cd<=0 else FAINT)
+	bar(30,89,34,4,1-a.parry_cd/Data.PARRY_COOLDOWN,GOLD)
 	wallet(792,15)
 	if sim.in_boss:
 		panel(283,15,394,60,NIGHT,ROSE)
@@ -135,9 +108,11 @@ func hud():
 		slab(Rect2(337,11,286,60),Color("111229ce"))
 		txt("%d    /    %s"%[run.level,Floors[run.level-1].name],480,30,26,LIGHT,true,true,5)
 		txt(run.objective(),480,55,15,GOLD,true,false,4)
-		panel(814,62,130,86,Color("14152ee8"))
-		_chart(Vector2(819,67),Vector2(120,76),false)
-		txt("Map  [M]",880,162,13,FAINT,true,false,4)
+		if not run.hard:
+			panel(804,62,140,98,Color("14152ee8"))
+			_chart(Vector2(809,67),1.0,false)
+			txt("Map  [M]",875,174,13,FAINT,true,false,4)
+		else: txt("HARD    /    Map  [M]",869,72,15,ROSE,true,false,4)
 		if b.hp>0 and b.hp<b.max_hp:
 			txt("Boss healing   %d%%"%ceili(100*b.hp/b.max_hp),480,81,15,MINT,true,false,4)
 	panel(16,477,217,47)
@@ -161,7 +136,7 @@ func hud():
 		txt("Demo     Hold Shift to speed up     Esc to leave",478,500,15,GOLD,true)
 		return
 	if not target.is_empty():
-		panel(347,364,266,38,NIGHT,GOLD)
+		panel(309,364,342,38,NIGHT,GOLD)
 		label(("" if target.get("locked",false) else "[F]   ")+target.hint,480,383,23,GOLD)
 	elif run.clock<8 and run.room==0:
 		panel(251,476,457,49,Color("15152fe0"))
@@ -172,7 +147,7 @@ func hud():
 		if not Rect2(45,70,870,390).has_point(exit_pos):
 			txt("Portal  "+_compass(run.map.exit-a.pos),480,504,17,GOLD,true,false,4)
 	elif run.clock<28:
-		txt("F   Interact      /      Esc   Pause & controls",480,505,14,FAINT,true,false,4)
+		txt("Right click   Parry      /      Esc   Pause & controls",480,505,14,FAINT,true,false,4)
 	if run.clock<2.6 and run.level>1 and run.room==0:
 		var alpha:=minf(1.0,(2.6-run.clock)*2.0)
 		slab(Rect2(302,128,356,55),Color(NIGHT,0.88*alpha))

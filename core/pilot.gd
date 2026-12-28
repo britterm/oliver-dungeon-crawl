@@ -1,33 +1,46 @@
 extends RefCounted
 ## Skill pilot. Reads geometry and warnings and returns movement and action input.
-var tour := []
-var key := false
+var run
 var evasive := true
 var dodges := 0
 var _explore := false
+var _quarry := {}
+var _carriers := {}
+var destination := Vector2.ZERO
 
-func setup(map, explore := false) -> void:
-	tour.clear()
-	key = false
+func setup(session, explore := false) -> void:
+	run = session
 	dodges = 0
 	_explore = explore
-	if explore:
-		# Visit all rooms before the arena. Boss is always the last room.
-		var visited := {}
-		_visit(map, 0, visited)
-		tour.erase(0)
-	tour.append(map.rooms.size() - 1)
+	_quarry = {}
+	_carriers.clear()
+	for m in run.battle.enemies:
+		if m.gate >= 0: _carriers[m.gate] = m
 
-func _visit(map, index: int, visited: Dictionary) -> void:
-	if index in visited or index == map.rooms.size() - 1:
-		return
-	visited[index] = true
-	tour.append(index)
-	for edge in map.links:
-		if edge.x == index:
-			_visit(map, edge.y, visited)
-		elif edge.y == index:
-			_visit(map, edge.x, visited)
+func _goal(pos: Vector2) -> Vector2:
+	var map = run.map
+	var sim = run.battle
+	if sim.boss.hp <= 0.0:
+		return map.exit if run.has_key else sim.boss.pos
+	for item in run.drops:
+		if item.kind == "door_key": return item.pos
+	if _explore:
+		if _quarry.is_empty() or _quarry.hp <= 0:
+			_quarry = {}
+			var nearest := INF
+			for m in sim.enemies:
+				if m.boss: continue
+				var dist := pos.distance_squared_to(m.pos)
+				if dist < nearest and not map.path(pos,m.pos).is_empty():
+					nearest = dist
+					_quarry = m
+		if not _quarry.is_empty(): return _quarry.pos
+		if run.reward_spawned and not run.chests.back().open: return map.reward_pos
+	for door in map.doors:
+		if door.open: continue
+		if door.id in run.gate_keys: return door.approach
+		return _carriers[door.id].pos
+	return map.boss_room.get_center()
 
 func command(sim) -> Dictionary:
 	var p: Dictionary = sim.player
@@ -43,40 +56,27 @@ func command(sim) -> Dictionary:
 			nearest = d
 			target = m
 
-	var dest: Vector2 = map.boss_room.get_center()
-	if sim.boss.hp <= 0.0:
-		if pos.distance_to(sim.boss.pos) < 12.0:
-			key = true
-		dest = map.exit if key else sim.boss.pos
-	elif not tour.is_empty():
-		dest = map.rooms[tour.front()].get_center()
-		if pos.distance_to(dest) < 29.0 and tour.size() > 1:
-			tour.pop_front()
-		if _explore and target.is_empty():
-			for m in sim.enemies:
-				if not m.boss and map.rooms[tour.front()].has_point(m.pos):
-					dest = m.pos
-					break
-
+	destination = _goal(pos)
 	var direction := Vector2.ZERO
 	var aim := Vector2.ZERO
 	var dodge := false
+	var parry := false
 	var attack := false
 	var charge := false
 	var alt := false
 	if target.is_empty():
-		direction = map.steer(pos, dest)
+		direction = map.steer(pos, destination)
 	else:
 		aim = pos.direction_to(target.pos)
 		if aim.is_zero_approx():
 			aim = p.aim
-		var melee: bool = p.kind in ["knight","berserker","tempest"]
-		var ideal := 39.0 if melee else 133.0
+		var melee: bool = p.kind in ["knight","berserker","tempest","rogue","paladin","reaper"]
+		var ideal := 39.0 if melee else 113.0
 		if nearest > ideal:
 			direction = map.steer(pos, target.pos)
 		elif not melee and nearest < 70.0:
 			direction = -aim
-		attack = nearest < (109.0 if melee else 250.0)
+		attack = nearest < (109.0 if melee else 187.0)
 		alt = (melee and nearest > 60.0) or (p.kind == "archer" and nearest < 32.0)
 		charge = p.cooldown <= 0.0 and p.charge < 1.0 and (nearest < 195 or p.charge > 0.0)
 		if sim.in_boss:
@@ -86,10 +86,11 @@ func command(sim) -> Dictionary:
 		if not escape.is_zero_approx():
 			direction = escape
 			dodge = p.dodge_cd <= 0.0
+			parry = not dodge and p.parry_cd <= 0.0
 			if dodge:
 				dodges += 1
-	var interact: bool = sim.boss.hp <= 0.0 and (pos.distance_to(sim.boss.pos) < 12.0 or pos.distance_to(map.exit) < 25.0)
-	return {"interact":interact, "move":direction, "dodge":dodge, "sprint":evasive, "aim":aim, "attack":attack, "alt":alt, "charge":charge}
+	var interact: bool = pos.distance_to(destination)<42.0 and target.is_empty()
+	return {"interact":interact, "move":direction, "dodge":dodge, "parry":parry, "sprint":evasive, "aim":aim, "attack":attack, "alt":alt, "charge":charge}
 
 func _stay(room: Rect2, pos: Vector2, dir: Vector2) -> Vector2:
 	return dir if room.grow(-20.0).has_point(pos + dir * 15.0) else pos.direction_to(room.get_center())

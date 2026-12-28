@@ -3,7 +3,8 @@ extends RefCounted
 const A = preload("res://art/layout.gd")
 const Cast = preload("res://art/cast.png")
 const Ink := Color("#171125")
-const Halo := {"red":Color("ff3351"),"green":Color("56f869"),"blue":Color("329aff")}
+const Halo := {"red":Color("ff4259"),"green":Color("5bfb80"),"blue":Color("4dafff")}
+const Metals := [Color.WHITE,Color("73ecff"),Color("ff82ad"),Color("ffe06b")]
 const Emblems := {
 	"red":["....##","...###","..###.","#.##..",".##...","#..#.."],
 	"green":[".##.##.","#######","#######",".#####.","..###..","...#..."],
@@ -11,9 +12,11 @@ const Emblems := {
 }
 const TOP := {
 	"slime":13,"pea":15,"boar":14,"beetle":13,"fairy":17,"golem":17,
-	"imp":15,"cultist":18,"skeleton":18,"frog":36,"mushroom":38,"dragon":39
+	"imp":15,"cultist":18,"skeleton":18,"frog":36,"mushroom":38,"dragon":39,
+	"crab":15,"wisp":15,"sentinel":17,"comet":16,"oracle":17,"titan":18,
+	"leviathan":42,"eclipse":42
 }
-const SWING_SIDE := {"knight":2.3,"berserker":3.4}
+const SWING_SIDE := {"knight":2.3,"berserker":3.4,"rogue":1.85,"reaper":3.0}
 
 func bar_offset(a:Dictionary) -> float:
 	return float(TOP.get(a.kind,20)) + (19 if a.halo != "" else 6)
@@ -35,18 +38,24 @@ func _shadow(c:CanvasItem,p:Vector2,w:float,mag:float=1.0) -> void:
 	c.draw_circle(Vector2.ZERO,w*mag*0.68,Color(0.04,0.02,0.12,0.4))
 	c.draw_set_transform(Vector2.ZERO)
 
-func portrait(c:CanvasItem,hero:String,center:Vector2,scale_factor:float,time:float) -> void:
+func portrait(c:CanvasItem,hero:String,center:Vector2,scale_factor:float,time:float,metal:int=0) -> void:
 	var p := center+Vector2(-3,3)*scale_factor
 	_shadow(c,p+Vector2(0,11)*scale_factor,11,scale_factor)
 	_piece(c,hero,_idle(time),p,Vector2.ONE*scale_factor,Color.WHITE)
-	_hand(c,hero,p,Vector2.RIGHT,0.0,0,0.0,time,scale_factor,Color.WHITE)
+	_hand(c,hero,p,Vector2.RIGHT,0.0,0,0.0,time,scale_factor,metal)
 
-func _hand(c:CanvasItem,hero:String,p:Vector2,aim:Vector2,swing:float,mode:int,charge:float,time:float,mag:float,mod:Color) -> void:
+func _hand(c:CanvasItem,hero:String,p:Vector2,aim:Vector2,swing:float,mode:int,charge:float,time:float,mag:float,metal:int) -> void:
 	var tool:String = A.TOOLS[A.HEROES.find(hero)]
 	var side := 1.0 if aim.x >= 0 else -1.0
 	var angle := Vector2(absf(aim.x),aim.y).angle()
-	var rest := -0.85 if tool!="bow" else -0.10
+	var rest := -0.85
+	if tool in ["bow","flask"]: rest = -0.10
+	if tool in ["hammer","scythe"]: rest = -1.12
+	if tool=="lute": rest = -0.48
 	var wrist := Vector2(8,2)
+	# Keep the bowstring and broad hammer clear of the eyes.
+	if tool=="bow": wrist.x += 3.
+	if tool=="hammer": wrist.x += 2.
 	var hold := rest+angle*0.20+sin(time*3.7)*0.045
 	if charge>0:
 		# Load the weapon hand before a cast.
@@ -56,7 +65,11 @@ func _hand(c:CanvasItem,hero:String,p:Vector2,aim:Vector2,swing:float,mode:int,c
 		var strength := smoothstep(0,0.4,swing)
 		var a := angle
 		var thrust := 5.0
-		if mode==0 and SWING_SIDE.has(hero):
+		var spin := (hero in ["knight","reaper"] and metal==3) or (hero=="berserker" and metal==1)
+		if mode==0 and spin:
+			a = angle+TAU*(1.-swing)
+			strength = smoothstep(0.0,0.25,swing)
+		elif mode==0 and SWING_SIDE.has(hero):
 			a += (0.5-pow(swing,3.0))*float(SWING_SIDE[hero])
 			thrust = 3.0
 		elif mode==2 and SWING_SIDE.has(hero):
@@ -65,17 +78,30 @@ func _hand(c:CanvasItem,hero:String,p:Vector2,aim:Vector2,swing:float,mode:int,c
 		elif hero=="archer":
 			thrust = (-3.5 if swing>0.8 else 3.0)
 			a += sin((1-swing)*PI)*(-0.38 if mode else -0.14)
-		elif mode==1 and hero=="berserker":
+		elif hero=="bard":
+			a -= sin(swing*PI)*0.8
+			thrust = 2.0
+		elif hero=="alchemist":
+			a -= swing*swing*1.8
+		elif (mode==1 and hero=="berserker") or (mode==0 and hero=="paladin"):
 			a += 1.25-1.7*pow(swing,3.0)
 		else:
 			a -= sin(swing*PI)*(0.50 if mode==2 else 0.15)
 		hold = lerp_angle(hold,a,strength)
 		wrist += Vector2.from_angle(a)*strength*thrust
 	var where := p+Vector2(side*wrist.x,wrist.y)*mag
-	_piece(c,tool,0,where,Vector2(side,1)*mag,mod,side*hold)
+	_piece(c,tool,metal,where,Vector2(side,1)*mag,Color.WHITE,side*hold)
+	var reach := 15.0
+	if hero=="archer": reach = 5.0
+	if hero in ["alchemist","bard"]: reach = 7.0
+	if hero=="rogue": reach = 10.0
+	var light := where+Vector2(cos(hold)*side,sin(hold))*reach*mag
+	if metal>0:
+		var hue:Color = Metals[metal]
+		var blink := pow(maxf(0.0,sin(time*4.4)),6.0)
+		c.draw_circle(light,(3.+blink+metal)*mag,Color(hue,0.085+blink*0.11))
+		_star(c,light,blink*(metal+1.)*mag,Color.WHITE)
 	if charge>0:
-		var reach := 8.0 if hero=="archer" else 15.0
-		var light := where+Vector2(cos(hold)*side,sin(hold))*reach
 		var size := charge*(5.0+sin(time*14.0))
 		c.draw_circle(light,size*1.3,Color(1.,0.92,0.42,0.25))
 		_star(c,light,size,Color("fff4a1"))
@@ -95,9 +121,17 @@ func actor(c:CanvasItem,a:Dictionary,time:float) -> void:
 		c.draw_set_transform(p.round()+Vector2(0,9),0,Vector2(1,0.42))
 		c.draw_arc(Vector2.ZERO,13.,0,TAU,32,Color(a.tint,0.7),1.8)
 		c.draw_set_transform(Vector2.ZERO)
+		if a.moving and a.get("sprinting",false):
+			# Dust trails expand from the boots as each foot lands.
+			for i in 3:
+				var phase := fmod(t*3.5+float(i)/3.,1.)
+				var cloud := p+Vector2((8.+phase*7.)*(-1 if i%2 else 1),9.-phase*5.)
+				c.draw_circle(cloud.round(),3.5*(1.-phase),Color("ecd9ac",0.52*(1.-phase)))
 	var frame := _idle(t)
 	if a.moving:
-		frame = [3,0,4,0][floori(time*(13.5 if a.hero else 9.0))%4]
+		var cadence := 13.5 if a.hero else 9.0
+		if a.get("sprinting",false): cadence = 19.
+		frame = [3,0,4,0][floori(time*cadence)%4]
 	if charge>0.0:
 		frame = (7 if a.hero else 5)
 		if charge>0.8:
@@ -116,7 +150,10 @@ func actor(c:CanvasItem,a:Dictionary,time:float) -> void:
 		mod = Color(2.8,1.75,1.5)
 	var scale := Vector2(side,1)
 	if charge>0.0:
-		_wisp(c,p,a.tint if a.hero else Color("ff6245"),charge,t,a.radius)
+		var tone:Color = a.tint if a.hero else Color("ff6245")
+		if a.hero and a.get("metal",0)>0: tone = Metals[a.metal]
+		_wisp(c,p,tone,charge,t,a.radius)
+		if a.hero: _seal(c,p,tone,charge,t)
 	if a.dodge>0:
 		# A quick somersault. Keep the silhouette tucked inside the dodge trail.
 		var roll:Vector2 = a.get("roll_dir",aim)
@@ -128,9 +165,35 @@ func actor(c:CanvasItem,a:Dictionary,time:float) -> void:
 	else:
 		_piece(c,kind,frame,p,scale,mod)
 		if a.hero:
-			var metal:Color = [Color.WHITE,Color(0.68,1.4,1.65),Color(1.7,1.26,0.55)][a.get("metal",0)]
-			_hand(c,kind,p,aim,swing,a.mode,charge,t,1.,metal)
+			_hand(c,kind,p,aim,swing,a.mode,charge,t,1.,a.get("metal",a.get("weapon",0)))
+			if a.get("parry",0.)>0.:
+				_guard(c,p,aim,t)
 
+func _guard(c:CanvasItem,p:Vector2,aim:Vector2,t:float) -> void:
+	var gold := Color("ffe862")
+	var r := 18.+sin(t*35.)*1.5
+	var axis := aim.angle()
+	c.draw_circle(p,r,Color(gold,0.10))
+	c.draw_arc(p,r,0.,TAU,36,Color(gold,0.68),1.5)
+	for j in 3:
+		var start := axis+TAU*float(j)/3.
+		c.draw_arc(p,r+1.,start-0.75,start+0.75,16,Color(gold,0.45),6.)
+		c.draw_arc(p,r+1.,start-0.75,start+0.75,16,Color.WHITE,1.8)
+		_star(c,p+Vector2.from_angle(start)*(r+1.),4.,Color.WHITE)
+
+func _seal(c:CanvasItem,p:Vector2,hue:Color,power:float,t:float) -> void:
+	var r := lerpf(25.,18.,power)
+	var light := Color(hue.lightened(0.42),0.42+power*0.56)
+	c.draw_set_transform((p+Vector2(0.,7.)).round(),0.,Vector2(1.,0.52))
+	c.draw_circle(Vector2.ZERO,r,Color(hue,power*0.22))
+	c.draw_arc(Vector2.ZERO,r,0.,TAU,40,Color(hue,0.45),4.)
+	c.draw_arc(Vector2.ZERO,r,-PI/2.,-PI/2.+TAU*power,40,light,2.)
+	for j in 6:
+		var angle := t*(3. if power<1. else 5.)+TAU*j/6.
+		var point := Vector2.from_angle(angle)*r
+		c.draw_line(point,Vector2.from_angle(angle+TAU/3.)*r,Color(hue,power*0.65),1.6)
+		_star(c,point,3.+power,light)
+	c.draw_set_transform(Vector2.ZERO)
 
 func _wisp(c:CanvasItem,p:Vector2,hue:Color,power:float,t:float,r:float) -> void:
 	for j in 5:
@@ -143,29 +206,33 @@ func _wisp(c:CanvasItem,p:Vector2,hue:Color,power:float,t:float,r:float) -> void
 		c.draw_arc(p,r+8+sin(t*9.0),0,TAU,32,Color(hue,0.65),1.5)
 
 func halo(c:CanvasItem,p:Vector2,name:String,time:float) -> void:
+	halos(c,p,[name],time)
+
+func halos(c:CanvasItem,p:Vector2,colors:Array,time:float) -> void:
+	var left := p.round()-Vector2((colors.size()-1)*6.,0.)
+	for index in colors.size():
+		_emblem(c,left+Vector2(12*index,0),colors[index],time+index*0.38)
+
+func _emblem(c:CanvasItem,p:Vector2,name:String,time:float) -> void:
 	var hue:Color = Halo[name]
-	c.draw_set_transform(p.round(),0,Vector2(1,0.4))
-	c.draw_arc(Vector2.ZERO,10,0,TAU,20,Color(hue,0.21),12)
+	var shine := 0.5+0.5*sin(time*4.2)
+	c.draw_set_transform(p,0,Vector2(1.25,0.94))
+	c.draw_circle(Vector2.ZERO,8.+shine,Color(hue,0.11))
+	c.draw_circle(Vector2.ZERO,7.,Color(hue,0.25))
+	c.draw_circle(Vector2.ZERO,6.25,Ink)
+	c.draw_circle(Vector2.ZERO,5.5,hue)
+	c.draw_circle(Vector2.ZERO,4.0,Ink.lerp(hue,0.21))
+	var angle := time*3.2
+	c.draw_arc(Vector2.ZERO,4.9,angle-0.86,angle,7,hue.lightened(0.55),1.)
 	c.draw_set_transform(Vector2.ZERO)
-	# An ink keyline under the ring holds its contrast over bright warning areas.
-	var ring := PackedVector2Array()
-	for i in 25:
-		var v := Vector2.from_angle(i*TAU/24.0)*Vector2(10.0,3.0)
-		ring.append((p+v).round())
-	c.draw_polyline(ring,Ink,4)
-	c.draw_polyline(ring,hue,2.2)
-	var glint:Vector2 = ring[floori(time*16)%24]
+	var glint := (p+Vector2.from_angle(angle)*Vector2(6,5)).round()
 	c.draw_rect(Rect2(glint-Vector2.ONE,Vector2(2,2)),Color.WHITE)
-	var badge := p+Vector2(10,0)
-	c.draw_circle(badge,7.0,Ink)
-	c.draw_circle(badge,6.0,hue)
-	c.draw_circle(badge,5.0,Ink)
 	var glyph:Array = Emblems[name]
 	for y in glyph.size():
 		var row:String = glyph[y]
 		for x in row.length():
 			if row[x]=="#":
-				c.draw_rect(Rect2(badge+Vector2(x-3,y-3),Vector2.ONE),Color.WHITE)
+				c.draw_rect(Rect2(p+Vector2(x-3,y-3),Vector2.ONE),Color.WHITE)
 
 func death(c:CanvasItem,a:Dictionary,time:float,progress:float) -> void:
 	var p:Vector2 = a.pos
@@ -227,105 +294,321 @@ func ground(c:CanvasItem,battle,time:float) -> void:
 
 func air(c:CanvasItem,battle,time:float) -> void:
 	for fx in battle.effects:
-		var p:Vector2 = fx.pos
-		var dir:Vector2 = fx.dir
-		var r:float = fx.radius
-		var progress:float = fx.progress
-		var hue:Color = fx.color
-		var alpha := 1.0-progress
-		var light := Color(hue.lightened(0.55),alpha)
 		match fx.type:
-			"ring":
-				var size := r*(1.-0.7*pow(alpha,3.))
-				if size>2:
-					c.draw_circle(p,size,Color(hue,alpha*0.12))
-					c.draw_arc(p,size,0,TAU,56,Color(hue,alpha*0.34),8.0)
-					c.draw_arc(p,size,0,TAU,56,light,1.+alpha*2.)
-					c.draw_arc(p,size*0.74,0,TAU,56,Color(hue,alpha*0.48),1.5)
-					for j in 10:
-						var v := Vector2.from_angle(TAU*j/10.0+progress*0.65)
-						_star(c,p+v*size,4.*alpha,light)
-						if r>90.0:
-							# Radiating petals mark a full-circle hero special.
-							var edge := p+v*size
-							var wing := v.orthogonal()*4.0
-							c.draw_colored_polygon(PackedVector2Array([
-								edge+v*8.,edge+wing,edge-v*18.,edge-wing]),Color(hue,alpha*0.86))
-							c.draw_line(edge-v*11.,edge+v*5.,light,2.)
-			"line":
-				var tip:Vector2 = p+dir*fx.length
-				var side := dir.orthogonal()
-				if battle.boss.get("kind","")=="frog" and hue==battle.boss.tint:
-					# A sticky tongue that snaps back toward the king.
-					var tongue := p.lerp(tip,1.-pow(progress,3.))
-					c.draw_line(p,tip,Color("ef498846"),r*2.)
-					c.draw_line(p,tongue,Color("882944"),r*0.88)
-					c.draw_line(p,tongue,Color("ff6b95"),r*0.68)
-					c.draw_line(p-side*2,tongue-side*2,Color("ffb9c4"),1.8)
-					c.draw_circle(tongue,r*0.63,Color("ff6b95"))
-					c.draw_circle(tongue-side*3,r*0.21,Color("ffb9c4"))
-					continue
-				if r<=5.0:
-					# Lightning forks between chain targets.
-					var path := PackedVector2Array([p])
-					for j in range(1,10):
-						path.append(p.lerp(tip,j*0.1)+side*sin(j*3.7+roundf(progress*5))*4.7)
-					path.append(tip)
-					c.draw_polyline(path,Color(hue,alpha*0.54),6.)
-					c.draw_polyline(path,light,1.6)
-					_star(c,tip,7.,light)
-					continue
-				c.draw_line(p,tip,Color(hue,alpha*0.22),r*2.)
-				if r>=24.0:
-					for j in 9:
-						var u:=fmod(progress+float(j)*0.197,1.0)
-						var beam:=p.lerp(tip,u)+side*sin(j*2.2)*r*0.8
-						c.draw_line(beam,beam-dir*12.0,light,1.75)
-						_star(c,beam,3.,light)
-				c.draw_line(p,tip,Color(hue,alpha*0.68),maxf(2.,r*0.7*alpha))
-				c.draw_line(p,tip,light,maxf(1.,r*0.31*alpha))
-				for j in [-1.,1.]:
-					var shift:Vector2 = side*r*j*(0.52+progress*0.36)
-					c.draw_line(p.lerp(tip,0.2)+shift,tip+shift,Color(hue,alpha*0.72),1.)
-				_star(c,tip,7.*alpha,light)
-			"arc":
-				_slash(c,p,dir.angle(),r,fx.angle,hue,progress)
+			"ring": _pulse(c,fx)
+			"line": _beam(c,fx)
+			"arc": _slash(c,fx)
 	for shot in battle.shots:
-		var p:Vector2 = shot.pos
-		var dir:Vector2 = shot.dir
-		var r:float = shot.radius
-		var hue:Color = shot.color
-		var trail := Color(hue,0.3)
-		c.draw_line(p-dir*17,p,trail,r)
-		if shot.type=="arrow":
-			var wing := dir.orthogonal()*3.
-			c.draw_line(p-dir*8,p+dir*4,Ink,4.)
-			c.draw_line(p-dir*8,p+dir*4,Color("fff1a4"),2.)
-			c.draw_colored_polygon(PackedVector2Array([p+dir*6,p-dir+wing,p-dir-wing]),Color.WHITE)
-			c.draw_line(p-dir*6,p-dir*10+wing,hue,2.)
-			c.draw_line(p-dir*6,p-dir*10-wing,hue,2.)
-		else:
-			var pulse := sin(time*16.)
-			c.draw_circle(p,r+3.+pulse,trail)
-			c.draw_circle(p,r+1.5,Ink)
-			c.draw_circle(p,r+0.3,hue if shot.hero else Color("ff4b41"))
-			c.draw_circle(p,r*0.76,hue.lightened(0.1))
-			c.draw_circle(p+dir,r*0.48,Color.WHITE)
+		_projectile(c,shot,time)
 
-func _slash(c:CanvasItem,p:Vector2,center:float,r:float,width:float,hue:Color,t:float) -> void:
-	# Each stroke sweeps from the back edge to a glinting leading tip.
-	var start := center-width*0.50+width*t*t*0.43
-	var stop := center-width*0.5+width*minf(1.,0.58+t*1.55)
-	var reach := r*(0.82+t*0.22)
-	var face := PackedVector2Array([p])
+# A tapered, faceted shard. The back half takes the effect's hue while the
+# leading tip catches white light. The central line also reads at 1× scale.
+func _shard(c:CanvasItem,p:Vector2,v:Vector2,reach:float,w:float,hue:Color) -> void:
+	if reach<0.5 or w<0.3 or v.is_zero_approx(): return
+	var point := p+v*reach
+	var base := p-v*reach*0.6
+	var wing := v.orthogonal()*w
+	c.draw_colored_polygon(PackedVector2Array([point,p+wing,base,p-wing]),hue)
+	c.draw_line(p-v*reach*0.27,point,Color(hue.lightened(0.68),hue.a),1.4)
+
+func _note(c:CanvasItem,p:Vector2,hue:Color) -> void:
+	c.draw_circle(p,3.,hue)
+	c.draw_line(p+Vector2(2,0),p+Vector2(2,-9),hue,1.8)
+	c.draw_line(p+Vector2(2,-9),p+Vector2(6,-7),hue,2.8)
+	c.draw_circle(p-Vector2.ONE,1.,Color(Color.WHITE,hue.a))
+
+func _spirit(c:CanvasItem,p:Vector2,hue:Color) -> void:
+	c.draw_circle(p,5.,hue)
+	for j in 3:
+		c.draw_rect(Rect2(p+Vector2(-4+j*3,0),Vector2(2,7 if j!=1 else 5)),hue)
+	for j in [-2,2]:
+		c.draw_rect(Rect2(p+Vector2(j-1,-2),Vector2(2,3)),Color(Ink,hue.a))
+
+func _pulse(c:CanvasItem,fx:Dictionary) -> void:
+	var p:Vector2 = fx.pos
+	var hue:Color = fx.color
+	var t:float = fx.progress
+	var a := 1.-t
+	var radius:float = fx.radius
+	var r := radius*(1.-0.72*pow(a,3.))
+	if r<2.: return
+	var parry:bool = fx.mode==-2
+	var special:bool = fx.hero and fx.mode==2
+	var light := Color(hue.lightened(0.68),a)
+	var rim := Color(hue,a)
+	c.draw_circle(p,r,Color(hue,a*0.11))
+	c.draw_arc(p,r,0.,TAU,56,Color(hue,a*0.32),8.)
+	c.draw_arc(p,r,0.,TAU,56,light,1.+a*2.)
+	c.draw_arc(p,r*(0.61+t*0.25),0.,TAU,48,Color(hue,a*0.48),1.5)
+	if special or parry:
+		var offset := t*2.6
+		for j in 6:
+			var angle := offset+TAU*j/6.
+			c.draw_arc(p,r*0.90,angle,angle+0.73,14,light,2.)
+		if fx.weapon==3 and not parry:
+			# Clear-chest weapons leave an additional sunburst on the ground.
+			for j in 8:
+				var u := Vector2.from_angle(j*PI/4.-t)
+				_shard(c,p+u*(r*0.55),u,r*0.33,4.,Color(hue,a*0.42))
+	var count := 12 if radius>=80. or parry else 7
+	for j in count:
+		var u := Vector2.from_angle(TAU*j/float(count)+t*0.56)
+		var edge := p+u*r
+		var wave := sin(t*PI+j*2.4)
+		if parry:
+			_shard(c,edge,u,(19.+wave*8.)*a,3.,rim)
+			_star(c,edge,5.*a,light)
+			continue
+		match fx.kind:
+			"frost":
+				var top := edge+Vector2(0,-18.*a)
+				_shard(c,top,Vector2.DOWN,16.*a,4.,rim)
+				_shard(c,edge-u*r*0.35,u,10.*a,3.,rim)
+				_star(c,top,4.*a,light)
+			"paladin":
+				c.draw_line(edge,edge-Vector2(0,30.+wave*16.)*a,Color(hue,a*0.39),4.)
+				_star(c,edge-Vector2(0,12)*a,6.*a,light)
+			"reaper":
+				_spirit(c,edge+Vector2(0,-t*10.),rim)
+			"druid":
+				var v := u.orthogonal()
+				_shard(c,edge,u,10.*a,4.,rim)
+				_shard(c,edge-u*8.,v,9.*a,4.,Color("ff98c9",a))
+				_star(c,edge,3.*a,light)
+			"bard":
+				_note(c,edge,rim)
+			"rogue":
+				var v := u.rotated(t*PI)
+				_shard(c,edge,v,13.*a,3.,rim)
+				c.draw_line(edge-v*5.-v.orthogonal()*4.,edge-v*5.+v.orthogonal()*4.,light,2.)
+			"alchemist":
+				if special:
+					var color := Color.from_hsv(fmod(0.14*j+p.x*0.01,1.),0.7,1.,a)
+					_shard(c,edge,u,14.*a,2.,color)
+					c.draw_line(edge-u*13.,edge-u*27.,color,1.5)
+					_star(c,edge,3.*a,light)
+				else:
+					c.draw_arc(edge+Vector2(0,-t*8.),3.+wave,0.,TAU,10,rim,1.4)
+					_star(c,edge,2.*a,light)
+			"leviathan","wisp","sentinel":
+				c.draw_arc(edge,4.+wave*2.,0.,TAU,14,rim,1.5)
+				c.draw_circle(edge-Vector2.ONE,1.5,light)
+			"eclipse","oracle":
+				_shard(c,edge,u.orthogonal(),9.*a,3.,rim)
+				_star(c,edge,6.*a,light)
+			_:
+				_star(c,edge,4.*a,light)
+				if fx.hero:
+					_shard(c,edge,u,(18. if special else 10.)*a,4.,rim)
+					if fx.kind=="berserker":
+						c.draw_arc(p,r*(0.60+wave*0.16),u.angle()-0.52,u.angle(),10,rim,3.*a+1.)
+	if parry or fx.kind=="paladin":
+		var width := (24. if parry else r*0.65)*a
+		_star(c,p,width,light)
+		_star(c,p,width*0.5,Color(Color.WHITE,a))
+
+func _beam(c:CanvasItem,fx:Dictionary) -> void:
+	var p:Vector2 = fx.pos
+	var dir:Vector2 = fx.dir
+	var tip:Vector2 = p+dir*fx.length
+	var side := dir.orthogonal()
+	var hue:Color = fx.color
+	var t:float = fx.progress
+	var a := 1.-t
+	var r:float = fx.radius
+	var light := Color(hue.lightened(0.62),a)
+	var core := Color(hue,a)
+	if fx.length<1. or dir.is_zero_approx():
+		_star(c,p,5.*a,light)
+		return
+	if fx.kind=="frog":
+		var tongue := p.lerp(tip,1.-pow(t,3.))
+		c.draw_line(p,tip,Color("ef498846"),r*2.)
+		c.draw_line(p,tongue,Color("882944"),r*0.88)
+		c.draw_line(p,tongue,Color("ff6b95"),r*0.68)
+		c.draw_line(p-side*2,tongue-side*2,Color("ffb9c4"),1.8)
+		c.draw_circle(tongue,r*0.63,Color("ff6b95"))
+		c.draw_circle(tongue-side*3,r*0.21,Color("ffb9c4"))
+		return
+	if fx.mode==-2:
+		# Snap a gold riposte to the blocked attacker.
+		c.draw_line(p,tip,Color(hue,a*0.4),r*2.)
+		c.draw_line(p,tip,light,2.)
+		for j in [-1,1]:
+			_shard(c,tip,dir.rotated(j*0.6),15.*a,3.,core)
+		_star(c,tip,9.*a,light)
+		return
+	if fx.kind=="bard":
+		# A pair of travelling strings and notes anchored to the chord.
+		for sign_y in [-1,1]:
+			var string := PackedVector2Array()
+			for j in 25:
+				var f := j/24.
+				var wave:float = sign_y*sin(f*TAU*2.+t*TAU)*sin(f*PI)*r
+				string.append(p.lerp(tip,f)+side*wave)
+			c.draw_polyline(string,Color(hue,a*0.32),5.)
+			c.draw_polyline(string,light,1.5)
+		for j in 4:
+			var f := fmod(j*0.25+t,1.)
+			_note(c,p.lerp(tip,f)+side*(sin(f*TAU*2.+t*TAU)*r),core)
+		return
+	if fx.kind=="reaper":
+		# The hook travels back along its chain when it pulls.
+		var hook := p.lerp(tip,1.-t*t)
+		c.draw_line(p,hook,Color(hue,a*0.33),6.)
+		c.draw_line(p,hook,core,1.)
+		for i in range(0,int(p.distance_to(hook)),9):
+			c.draw_arc(p+dir*i,3.,0,TAU,8,light,1.2)
+		c.draw_arc(hook,r*0.8,dir.angle()-2.,dir.angle()+2.,16,core,3.)
+		_star(c,hook,6.*a,light)
+		return
+	if r<=5. or fx.kind=="tempest" and fx.mode==2:
+		var path := PackedVector2Array([p])
+		for j in range(1,14):
+			path.append(p.lerp(tip,j/14.)+side*sin(j*3.7+roundf(t*5))*(r+2.)*0.76)
+		path.append(tip)
+		c.draw_polyline(path,Color(hue,a*0.46),8.)
+		c.draw_polyline(path,light,1.8)
+		_star(c,tip,7.*a,light)
+		if r<=5.: return
+	c.draw_line(p,tip,Color(hue,a*0.21),r*2.)
+	c.draw_line(p,tip,Color(hue,a*0.73),maxf(2.,r*0.7*a))
+	c.draw_line(p,tip,light,maxf(1.,r*0.31*a))
+	for sign_y in [-1.,1.]:
+		var shift:Vector2 = side*r*sign_y*(0.52+t*0.36)
+		c.draw_line(p.lerp(tip,0.2)+shift,tip+shift,Color(hue,a*0.72),1.)
+		if fx.hero and fx.kind=="mage":
+			var spiral := PackedVector2Array()
+			for j in 29:
+				var f := j/28.
+				spiral.append(p.lerp(tip,f)+shift*sin(f*TAU*1.8-t*TAU))
+			c.draw_polyline(spiral,light,1.7)
+	if r>=22.:
+		for j in 9:
+			var u := fmod(t+float(j)*0.197,1.0)
+			var beam := p.lerp(tip,u)+side*sin(j*2.2)*r*0.8
+			_shard(c,beam,dir,10.,2.,core)
+			_star(c,beam,3.*a,light)
+	else:
+		_shard(c,tip-dir*10.,dir,14.,r*0.65,core)
+	_star(c,tip,7.*a,light)
+
+func _projectile(c:CanvasItem,shot:Dictionary,time:float) -> void:
+	var p:Vector2 = shot.pos
+	var dir:Vector2 = shot.dir
+	var side := dir.orthogonal()
+	var r:float = shot.radius
+	var hue:Color = shot.color
+	var alpha:float = shot.fade
+	if alpha<=0.: return
+	# Apply fade to every layer, down to outlines, fletching and trail.
+	var trail := Color(hue,0.29*alpha)
+	var rim := Color(Ink,alpha)
+	var core := Color(hue,alpha)
+	var light := Color(Color.WHITE,alpha)
+	var special:bool = shot.hero and shot.mode==2
+	var tail := p-dir*(30. if special else 17.)
+	c.draw_line(tail,p,trail,r*1.45)
+	c.draw_circle(p,r+3.+sin(time*16.),trail)
+	if special or shot.weapon==3:
+		c.draw_line(tail,p,Color(hue,0.65*alpha),2.)
+		_star(c,tail,2.5,light)
+	if shot.type=="arrow":
+		match shot.kind:
+			"frost":
+				_shard(c,p,dir,10.,4.,core)
+				for j in [-1,1]:
+					_shard(c,p-dir*5.,dir.rotated(j*0.75),4.,2.,light)
+			"rogue":
+				_shard(c,p,dir,9.,3.,light)
+				c.draw_line(p-dir*3.-side*4.,p-dir*3.+side*4.,core,2.)
+				c.draw_line(p-dir*3.,p-dir*9.,rim,3.)
+			"berserker":
+				var axis := dir.rotated(time*20.)
+				c.draw_line(p-axis*7.,p+axis*5.,core,2.5)
+				c.draw_arc(p,6.,axis.angle()-1.3,axis.angle()+1.3,12,core,5.)
+				c.draw_arc(p,8.,axis.angle()-1.3,axis.angle()+1.3,12,light,1.5)
+			"alchemist":
+				_shard(c,p,dir,6.,2.,core)
+				_star(c,p,3.,light)
+			_:
+				var wing := side*3.
+				c.draw_line(p-dir*8,p+dir*4,rim,4.)
+				c.draw_line(p-dir*8,p+dir*4,Color("fff1a4",alpha),2.)
+				c.draw_colored_polygon(PackedVector2Array([p+dir*6,p-dir+wing,p-dir-wing]),light)
+				c.draw_line(p-dir*6,p-dir*10+wing,core,2.)
+				c.draw_line(p-dir*6,p-dir*10-wing,core,2.)
+				if special: _star(c,p+dir*2.,4.,light)
+		return
+	match shot.kind:
+		"druid":
+			_shard(c,p,dir,9.,4.,core)
+			_shard(c,p-dir*4.,dir.rotated(0.75),5.,2.,core)
+			_star(c,p,2.5,light)
+		"reaper":
+			_spirit(c,p,core)
+		"alchemist":
+			if special:
+				_shard(c,p,dir,9.,4.,core)
+				_star(c,p-dir*6.,3.,light)
+			else:
+				var axis := Vector2.from_angle(time*10.)
+				c.draw_line(p,p-axis*7.,light,3.)
+				c.draw_circle(p,5.,light)
+				c.draw_circle(p,4.,core)
+				c.draw_circle(p-axis*2.,1.5,light)
+				c.draw_circle(p-axis*8.,2.,Color("a35a34",alpha))
+		"paladin":
+			c.draw_circle(p,5.,core)
+			c.draw_line(p+Vector2(-7,3),p+Vector2(7,3),light,2.)
+			c.draw_circle(p+Vector2(0,5),2.,core)
+		_:
+			c.draw_circle(p,r+1.5,rim)
+			c.draw_circle(p,r+0.3,core if shot.hero else Color("ff4b41",alpha))
+			c.draw_circle(p,r*0.76,Color(hue.lightened(0.1),alpha))
+			c.draw_circle(p+dir,r*0.48,light)
+			if shot.kind=="mage" or shot.kind=="eclipse":
+				var axis := Vector2.from_angle(time*13.)*(r+2.)
+				_star(c,p+axis,2.5,light)
+				_star(c,p-axis,2.5,light)
+			elif shot.kind in ["leviathan","wisp"]:
+				c.draw_arc(p,r+2.,0.,TAU,14,core,1.2)
+
+func _slash(c:CanvasItem,fx:Dictionary) -> void:
+	var p:Vector2 = fx.pos
+	var axis:Vector2 = fx.dir
+	var r:float = fx.radius
+	var width:float = fx.angle
+	var hue:Color = fx.color
+	var t:float = fx.progress
+	var a := 1.-t
+	# Sweep from the back edge to a bright tip, reversing with the sprite.
+	var sign_x := 1. if axis.x>=0. else -1.
+	var start := axis.angle()+sign_x*width*(t*t*0.43-0.50)
+	var stop := axis.angle()+sign_x*width*(minf(1.,0.58+t*1.55)-0.5)
+	var reach := r*(0.82+t*0.18)
 	var arc := PackedVector2Array()
-	for j in 21:
-		var angle := lerpf(start,stop,float(j)/20.)
+	var crescent := PackedVector2Array()
+	for j in 25:
+		var u := float(j)/24.
+		var v := Vector2.from_angle(lerpf(start,stop,u))
+		var edge := p+v*reach
+		arc.append(edge)
+		crescent.append(edge)
+	for j in range(23,0,-1):
+		var u := float(j)/24.
+		var v := Vector2.from_angle(lerpf(start,stop,u))
+		crescent.append(p+v*(reach-r*0.23*sin(PI*u)*a))
+	c.draw_polyline(arc,Color(hue,a*0.42),6.+a*5.)
+	if a>0.06: c.draw_colored_polygon(crescent,Color(hue,a*0.73))
+	c.draw_polyline(arc,Color(Color.WHITE,a),1.+a*2.)
+	for j in 6:
+		var angle := lerpf(start,stop,j/6.)
 		var v := Vector2.from_angle(angle)
-		face.append(p+v*reach)
-		arc.append(p+v*reach)
-	c.draw_colored_polygon(face,Color(hue,(1.-t)*0.22))
-	c.draw_polyline(arc,Color(hue,(1.-t)*0.65),8.-6.*t)
-	c.draw_polyline(arc,Color(Color.WHITE,1.-t),3.-2.*t)
-	c.draw_arc(p,reach*0.79,start+0.3,stop,26,Color(hue,(1.-t)*0.6),1.6)
-	_star(c,p+Vector2.from_angle(stop)*reach,5.*(1.-t),Color.WHITE)
+		_shard(c,p+v*reach,v.rotated(sign_x*0.6),a*7.,2.,Color(hue,a))
+		if fx.weapon==1: _star(c,p+v*reach,3.*a,Color(Color.WHITE,a))
+	var light := Color(hue.lightened(0.36),a)
+	c.draw_arc(p,reach*0.72,start+(stop-start)*0.21,stop,26,light,1.6)
+	if fx.kind=="rogue" or fx.weapon==2:
+		c.draw_arc(p,reach*0.56,start+(stop-start)*0.38,stop,26,light,1.8)
+	_star(c,p+Vector2.from_angle(stop)*reach,6.*a,Color(Color.WHITE,a))

@@ -40,7 +40,7 @@ static func act(sim, m: Dictionary, dt: float, near: Array) -> void:
 	var vertical := absf(p.pos.y - m.pos.y)
 	if m.rest <= 0.0 and vertical < 160.0:
 		if m.boss and distance < 287.0:
-			Bosses.plan(m, p, sim.map.boss_room)
+			Bosses.plan(m, p, sim.map.boss_room, sim.pattern_rng)
 		elif not m.boss and distance <= spec.reach and sim.map.clear(m.pos, p.pos):
 			_plan(sim, m, p, spec)
 		if not m.plan.is_empty():
@@ -81,19 +81,30 @@ static func act(sim, m: Dictionary, dt: float, near: Array) -> void:
 static func _plan(sim, m: Dictionary, p: Dictionary, spec: Dictionary) -> void:
 	m.windup = spec.windup
 	m.recovery = spec.recover
-	if spec.role == "shoot":
+	var technique: String = spec.get("technique", "") if m.intent % 2 == 1 else ""
+	if technique == "ripple":
+		for i in range(-1, 2):
+			var spot: Vector2 = p.pos + m.aim * i * 58.0
+			if sim.map.clear(m.pos, spot):
+				m.plan.append(Bosses.circle(m, spot, 32.0))
+	elif technique == "nova":
+		m.plan.append(Bosses.circle(m, p.pos, 41.0))
+		for i in 4:
+			var spot: Vector2 = p.pos + m.aim.rotated(i * PI * 0.5) * 78.0
+			if sim.map.clear(m.pos, spot):
+				m.plan.append(Bosses.circle(m, spot, 24.0))
+	elif spec.role == "shoot":
 		for i in spec.count:
 			var offset: float = (i - (spec.count - 1) * 0.5) * 0.22
 			if spec.count == 2:
 				offset = i * (0.28 if m.intent % 2 == 0 else -0.28)
 			var dir: Vector2 = m.aim.rotated(offset)
-			var end: Vector2 = m.pos + dir * 325.0
+			var end: Vector2 = m.pos + dir * 249.0
 			if not sim.map.clear(m.pos, end):
 				end = Arsenal.clipped(sim.map, m.pos, end)
 			m.plan.append(Bosses.line(m, dir, m.pos.distance_to(end), 5.0, spec.speed_shot))
 	else:
 		var center: Vector2 = m.pos.move_toward(p.pos, 19.0)
-		var technique: String = spec.get("technique", "") if m.intent % 2 == 1 else ""
 		match technique:
 			"horn":
 				var tip := Arsenal.clipped(sim.map, m.pos, m.pos + m.aim * 72.0)
@@ -111,6 +122,27 @@ static func _plan(sim, m: Dictionary, p: Dictionary, spec: Dictionary) -> void:
 					var dir: Vector2 = m.aim.rotated(i * 0.52)
 					var tip := Arsenal.clipped(sim.map, m.pos, m.pos + dir * 88.0)
 					m.plan.append(Bosses.line(m, dir, m.pos.distance_to(tip), 16.0))
+			"pincers":
+				for i in [-1, 1]:
+					var spot: Vector2 = p.pos + m.aim.orthogonal() * i * 25.0
+					if sim.map.clear(m.pos, spot):
+						m.plan.append(Bosses.circle(m, spot, 31.0))
+				if m.plan.is_empty():
+					m.plan.append(Bosses.circle(m, center, spec.area))
+			"flood":
+				for i in 3:
+					var spot: Vector2 = center + m.aim * i * 50.0
+					if sim.map.clear(m.pos, spot):
+						m.plan.append(Bosses.circle(m, spot, 45.0))
+			"tail":
+				m.plan.append(Bosses.circle(m, m.pos, 41.0))
+				var tip := Arsenal.clipped(sim.map, m.pos, m.pos + m.aim * 130.0)
+				m.plan.append(Bosses.line(m, m.aim, m.pos.distance_to(tip), 11.0))
+			"cross":
+				for i in 4:
+					var dir: Vector2 = m.aim.rotated(i * PI * 0.5)
+					var tip := Arsenal.clipped(sim.map, m.pos, m.pos + dir * 109.0)
+					m.plan.append(Bosses.line(m, dir, m.pos.distance_to(tip), 18.0))
 			_:
 				m.plan.append(Bosses.circle(m, center, spec.area))
 
@@ -135,8 +167,8 @@ static func _strike(sim, m: Dictionary) -> void:
 			if mark.leap:
 				m.pos = mark.pos
 			if mark.pos.distance_to(p.pos) <= mark.radius + p.radius and sim.map.clear(mark.pos, p.pos):
-				sim.hurt_player(damage)
-			sim.fx("ring", mark.pos, mark.radius, mark.color)
+				sim.hurt_player(damage, m)
+			sim.fx("ring", mark.pos, mark.radius, mark.color, mark.dir, 0.0, 0.0, 0.24, m)
 		elif mark.speed > 0.0:
 			sim.launch(m, {
 				"style":"orb", "reach":mark.length, "speed":mark.speed, "width":mark.radius
@@ -145,8 +177,8 @@ static func _strike(sim, m: Dictionary) -> void:
 			var end: Vector2 = mark.pos + mark.dir * mark.length
 			var point := Geometry2D.get_closest_point_to_segment(p.pos, mark.pos, end)
 			if point.distance_to(p.pos) <= mark.radius + p.radius and sim.map.clear(mark.pos, p.pos):
-				sim.hurt_player(damage)
-			sim.fx("line", mark.pos, mark.radius, mark.color, mark.dir, mark.length)
+				sim.hurt_player(damage, m)
+			sim.fx("line", mark.pos, mark.radius, mark.color, mark.dir, mark.length, 0.0, 0.24, m)
 			if mark.dash:
 				m.pos = Bosses.confine(end, sim.map.boss_room)
 	m.plan.clear()

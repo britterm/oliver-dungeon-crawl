@@ -2,7 +2,9 @@ extends SceneTree
 ## Small live simulation fixtures in a generated entry chamber.
 
 const Battle := preload("res://combat/battle.gd")
+const Bosses := preload("res://combat/bosses.gd")
 const Data := preload("res://combat/roster.gd")
+const Relics := preload("res://combat/relics.gd")
 const Map := preload("res://dungeon/map.gd")
 const Vitals := preload("res://combat/vitals.gd")
 const DT := 1.0 / 60.0
@@ -13,11 +15,17 @@ var failures := 0
 func _init() -> void:
 	fixture.generate(313, 1)
 	_motion()
+	_stamina()
+	_parry()
+	_interrupt()
 	_health()
 	_equipment()
 	_halos()
+	_hard()
 	_attacks()
+	_weapons()
 	_projectiles()
+	_fade()
 	_ai()
 	_bosses()
 	print("Combat: %d checks, %d failures" % [checks, failures])
@@ -53,6 +61,73 @@ func _motion() -> void:
 	check(p.hp == p.max_hp, "Dodge evades a hit")
 	sim.tick(DT, {"dodge":true,"move":Vector2.RIGHT})
 	check(p.dodge == 0.0, "Dodge cooldown")
+
+func _stamina() -> void:
+	var sim = make()
+	sim.enemies.clear()
+	var p: Dictionary = sim.player
+	sim.tick(0.5, {"sprint":true})
+	check(p.stamina == 100.0, "No cost while standing")
+	for i in 18:
+		sim.tick(0.24, {"move":Vector2.LEFT if i % 2 else Vector2.RIGHT,"sprint":true})
+	check(p.stamina == 0.0 and p.exhausted, "Sustained sprint empties reserve")
+	var pos: Vector2 = p.pos
+	sim.tick(0.20, {"sprint":true,"move":Vector2.RIGHT})
+	check(is_equal_approx(p.pos.distance_to(pos), p.speed * 0.20), "Walk speed on empty")
+	sim.tick(0.85, {})
+	check(p.stamina > 0.0 and p.exhausted, "Recover before restarting sprint")
+	sim.tick(4.0, {})
+	check(p.stamina == 100.0 and not p.exhausted, "Full recovery")
+
+func _parry() -> void:
+	var sim = make("slime","knight",27.0)
+	var m: Dictionary = sim.enemies[0]
+	var p: Dictionary = sim.player
+	p.stamina = 21.0
+	m.rest = 0.0
+	sim.tick(DT, {})
+	check(not m.plan.is_empty(), "Parry fixture has a live bite")
+	m.timer = DT
+	sim.tick(DT, {"parry":true})
+	check(p.hp == p.max_hp and m.hp < m.max_hp, "Timed parry counters without harm")
+	check(p.parry == 0.0 and p.stamina > 50.0 and p.guard > 0.0, "Parry consumes window, grants grace and stamina")
+	check(sim.events.any(func(e): return e.type == "parry"), "A successful parry emits feedback")
+	check(sim.effects.any(func(e): return e.type == "ring" and e.mode == -2), "Parry ring")
+	sim.tick(0.51, {"parry":true})
+	check(p.parry == 0.0 and p.parry_cd > 0.0, "Cannot parry during cooldown")
+	sim.hurt_player(19.0, m)
+	sim.tick(DT, {})
+	check(p.hp < p.max_hp, "Late hit gets through")
+
+	var ranged = make("pea","mage",44.0)
+	var pea: Dictionary = ranged.enemies[0]
+	ranged.launch(pea, {"style":"orb","speed":201,"reach":145}, Vector2.LEFT, 16.0, pea.tint)
+	ranged.tick(0.2, {"parry":true})
+	check(ranged.player.hp == ranged.player.max_hp and pea.hp < pea.max_hp and ranged.shots.is_empty(), "Missile parry")
+	var miss = make()
+	miss.tick(Data.PARRY_TIME + 0.04, {"parry":true})
+	miss.hurt_player(20.0)
+	miss.tick(DT, {})
+	check(miss.player.hp < miss.player.max_hp, "Early parry expires")
+
+func _interrupt() -> void:
+	for hero in ["berserker", "reaper", "frost", "knight"]:
+		var sim = make("slime",hero,14.0)
+		var m: Dictionary = sim.enemies[0]
+		var p: Dictionary = sim.player
+		m.rest = 0.0
+		sim.tick(DT, {})
+		m.timer = DT
+		var origin: Vector2 = m.pos
+		if hero == "frost":
+			p.weapon = 2
+		sim.tick(DT, {"attack":true,"alt":true})
+		if hero == "knight":
+			check(p.hp < p.max_hp, "Ordinary attacks still trade damage")
+			continue
+		check(not m.pos.is_equal_approx(origin), hero + " displaces foe")
+		check(m.charge == 0.0 and m.plan.is_empty() and sim.warnings.is_empty(), hero + " clears windup")
+		check(p.hp == p.max_hp and m.swing == 0.0, hero + " interrupts on the impact frame")
 
 func _health() -> void:
 	check(Vitals.resolve(10.0, 12.0, 5.0, 2.0) == 7.0, "Independent deltas")
@@ -100,6 +175,23 @@ func _halos() -> void:
 				var expected: float = normal[key] * (Data.HALO_POWER if halo == stat else 1.0)
 				check(is_equal_approx(a[key], expected), "%s %s %s" % [kind, halo, key])
 
+func _hard() -> void:
+	var sim := Battle.new()
+	fixture.spawns.clear()
+	fixture.spawns.append({"kind":"oracle","pos":fixture.start + Vector2(40,0),"halos":["blue","green","red"],"gate":2})
+	fixture.spawns.append({"kind":"eclipse","pos":fixture.boss_room.get_center()})
+	sim.setup(fixture, 5, "knight", Data.HEROES.knight, true)
+	var m: Dictionary = sim.enemies[0]
+	var spec: Dictionary = Data.MONSTERS.oracle
+	check(is_equal_approx(m.hp, spec.hp * 1.25 * Data.HALO_POWER), "Hard HP and green halo stack")
+	check(m.speed == spec.speed * Data.HALO_POWER and m.damage == spec.damage * Data.HALO_POWER, "Blue and red stack")
+	check(m.halo == "blue" and m.halos.size() == 3 and m.hp == m.max_hp, "Display all halos")
+	check(sim.boss.max_hp == Data.MONSTERS.eclipse.hp * 1.25 and sim.boss.halos.is_empty(), "Hard boss HP")
+	sim.hurt_mob(m, 1000.0, sim.player.pos, 0.0, 0.0)
+	sim.tick(DT, {})
+	var event: Dictionary = sim.events.back()
+	check(event.type == "death" and event.actor.gate == 2 and event.gate == 2, "Transfer gate key on death")
+
 func _attacks() -> void:
 	for hero in Data.HEROES:
 		for mode in 3:
@@ -116,6 +208,48 @@ func _attacks() -> void:
 			check(p.mode == mode and p.swing == 1.0, "%s mode %d" % [hero, mode])
 			sim.tick(0.25, {})
 			check(m.hp < m.max_hp, "%s attack %d hits" % [hero, mode])
+
+func _weapons() -> void:
+	var names := {}
+	for hero in Data.HEROES:
+		check(Relics.ITEMS[hero].size() == 3, hero + " gets three relics")
+		for form in range(1,4):
+			var item: Dictionary = Relics.ITEMS[hero][form - 1]
+			check(not item.name in names and item.name.length() <= 15 and item.desc.length() <= 44, item.name + " is a unique, readable label")
+			names[item.name] = true
+			check(item.has(0) or item.has(1), item.name + " changes a weapon move")
+			if form == 3:
+				check(item.has(2), item.name + " empowers Q")
+			for mode in 3:
+				if not item.has(mode):
+					continue
+				var spec := Relics.move_for(hero, form, mode)
+				check(spec != Data.HEROES[hero].moves[mode], item.name + " overrides attack")
+				var sim = make("boar",hero)
+				var stats: Dictionary = Data.HEROES[hero].duplicate()
+				stats.weapon = form
+				sim.update_stats(stats)
+				var m: Dictionary = sim.enemies[0]
+				var p: Dictionary = sim.player
+				m.rest = 3.0
+				p.hp *= 0.5
+				if mode == 2:
+					sim.tick(1.0, {"charge":true})
+					sim.tick(DT, {})
+				else:
+					sim.tick(DT, {"attack":true,"alt":mode == 1})
+				check(p.mode == mode and p.weapon == form, item.name + " equipped")
+				var visuals: Array = sim.effects + sim.shots
+				check(not visuals.is_empty() and visuals.all(func(v): return v.hero and v.weapon == form and v.mode == mode and v.kind == hero), item.name + " effects")
+				if spec.has("echo"):
+					check(visuals.size() > 1, item.name + " echo")
+				sim.tick(0.26, {})
+				check(m.hp < m.max_hp, item.name + " does damage")
+				if spec.has("slow"):
+					check(m.slow > 0.0, item.name + " slows")
+				if spec.has("drain"):
+					check(p.hp >= p.max_hp * 0.5 + spec.drain, item.name + " drains")
+	check(names.size() == 36, "All 36 unique weapons")
 
 func _projectiles() -> void:
 	var sim = make("slime", "archer", 0.0)
@@ -140,22 +274,43 @@ func _projectiles() -> void:
 	var lost: float = victim.max_hp - victim.hp
 	check(lost > pierce.player.damage - 1 and lost <= pierce.player.damage, "Pierce hits each foe once")
 
+func _fade() -> void:
+	for hero in ["archer","mage","rogue","druid","alchemist","frost"]:
+		var sim = make("boar",hero)
+		var start: Vector2 = fixture.boss_room.get_center()
+		sim.player.pos = start
+		var m: Dictionary = sim.enemies[0]
+		m.pos = start + Vector2(251,0)
+		m.speed = 0.0
+		sim.tick(DT, {"attack":true,"alt":hero == "rogue"})
+		check(not sim.shots.is_empty() and sim.shots[0].fade == 1.0, hero + " bright shot")
+		var fading := false
+		for i in 60:
+			sim.tick(DT, {})
+			for s in sim.shots:
+				if s.fade > 0.0 and s.fade < 1.0:
+					fading = true
+		check(fading and sim.shots.is_empty(), hero + " shot fades and expires")
+		check(m.hp == m.max_hp, hero + " cannot snipe distant target")
+
 func _ai() -> void:
 	for kind in Data.MONSTERS:
 		if Data.MONSTERS[kind].role == "boss":
 			continue
-		var sim = make(kind, "knight", 140.0)
-		var warned := false
-		for i in 300:
-			sim.tick(DT, {})
-			if not sim.warnings.is_empty():
-				warned = true
-			if sim.player.hp < sim.player.max_hp:
-				break
-		check(warned and sim.player.hp < sim.player.max_hp, kind + " warns and connects")
+		for variant in 2:
+			var sim = make(kind, "knight", 140.0)
+			var warned := false
+			sim.enemies[0].intent = variant
+			for i in 300:
+				sim.tick(DT, {})
+				if not sim.warnings.is_empty():
+					warned = true
+				if sim.player.hp < sim.player.max_hp or sim.enemies[0].intent > variant + 1:
+					break
+			check(warned and sim.player.hp < sim.player.max_hp, "%s move %d warns and connects" % [kind, variant])
 
 func _bosses() -> void:
-	for kind in ["frog","mushroom","dragon"]:
+	for kind in ["frog","mushroom","dragon","leviathan","eclipse"]:
 		var sim = make(kind)
 		var m: Dictionary = sim.boss
 		m.pos = fixture.boss_room.get_center()
@@ -179,3 +334,38 @@ func _bosses() -> void:
 		sim.tick(DT, {})
 		check(not sim.in_boss and m.hp == 0.0 and sim.enemies.is_empty(), kind + " defeat")
 		check(sim.events[-1].type == "death" and sim.events[-1].boss, kind + " emits boss reward")
+		_patterns(kind)
+
+func _patterns(kind: String) -> void:
+	var sim = make(kind)
+	var m: Dictionary = sim.boss
+	m.pos = fixture.boss_room.get_center()
+	sim.player.pos = m.pos + Vector2(42.0,67.0)
+	m.aim = m.pos.direction_to(sim.player.pos)
+	var transitions := {}
+	var replay = make(kind)
+	replay.boss.pos = m.pos
+	replay.player.pos = sim.player.pos
+	replay.boss.aim = m.aim
+	var contained := true
+	for i in 100:
+		var last: int = m.pattern
+		m.plan.clear()
+		replay.boss.plan.clear()
+		if i == 50:
+			m.hp *= 0.45
+			replay.boss.hp = m.hp
+		Bosses.plan(m, sim.player, fixture.boss_room, sim.pattern_rng)
+		Bosses.plan(replay.boss, replay.player, fixture.boss_room, replay.pattern_rng)
+		check(m.pattern != last and not m.plan.is_empty() and m.windup >= 0.5, kind + " chooses a fresh telegraph")
+		check(m.plan == replay.boss.plan and m.recovery == replay.boss.recovery, kind + " replay has the same telegraphs")
+		for mark in m.plan:
+			if mark.type != "line":
+				continue
+			var end: Vector2 = mark.pos + mark.dir * mark.length
+			contained = contained and fixture.boss_room.has_point(end)
+			if mark.dash:
+				contained = contained and end.is_equal_approx(Bosses.confine(end, fixture.boss_room))
+		transitions[Vector2i(last, m.pattern)] = true
+	check(contained, kind + " lines and diagonal landings stop within the arena")
+	check(transitions.size() > 10, kind + " branches instead of cycling")

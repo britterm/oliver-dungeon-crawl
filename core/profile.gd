@@ -9,7 +9,7 @@ var coins := 0
 var keys := 0
 var wins := 0
 var heroes := {}
-var prefs := {"auto":true,"music":55,"effects":75,"mute":false,"shake":true}
+var prefs := {"auto":true,"music":55,"effects":75,"mute":false,"shake":true,"hard":false}
 var save_error := false
 
 func _init(filename:String=""):
@@ -18,7 +18,7 @@ func _init(filename:String=""):
 		heroes[id] = {
 			"open":Eco.price(id)==0, "potion":Eco.POTIONS, "whetstone":0, "rivet":0,
 			"tiers":{"max_hp":0,"armor":0,"damage":0},
-			"gear":{"weapon":[0,-1,-1],"armor":[0,-1,-1]},
+			"gear":{"weapon":[0,-1,-1,-1],"armor":[0,-1,-1]},
 			"worn":{"weapon":0,"armor":0}
 		}
 	if path.is_empty():
@@ -96,6 +96,15 @@ func save() -> void:
 	if DirAccess.rename_absolute(path+".tmp",path)==OK:
 		save_error = OS.has_feature("web") and not backup_ok and not OS.is_userfs_persistent()
 
+func sell(id:String,item:String,count:int=1) -> bool:
+	if not id in heroes or not heroes[id].open or not item in Eco.SALES: return false
+	var h:Dictionary = heroes[id]
+	if count<=0 or h[item]<count: return false
+	h[item] -= count
+	coins += count*Eco.SALES[item]
+	save()
+	return true
+
 func buy_key() -> bool:
 	if coins<Eco.KEY_COST: return false
 	coins -= Eco.KEY_COST
@@ -121,7 +130,7 @@ func train(id:String,stat:String) -> bool:
 
 func stats(id:String) -> Dictionary:
 	var h:Dictionary = heroes[id]
-	var result := {}
+	var result := {"weapon":h.worn.weapon}
 	for key in Eco.PER_TIER:
 		result[key] = float(Heroes[id][key]+h.tiers[key]*Eco.PER_TIER[key])
 	result.damage += bonus(id,"weapon",h.worn.weapon)
@@ -157,7 +166,7 @@ func collect(id:String,item:Dictionary) -> String:
 	match kind:
 		"key":
 			keys += n
-			msg = "+1 boss key"
+			msg = "+1 unlock key"
 		"coin":
 			coins += n
 			msg = "+%d coin%s"%[n,"s" if n!=1 else ""]
@@ -166,8 +175,9 @@ func collect(id:String,item:Dictionary) -> String:
 				h.gear[kind][n] = 0
 				msg = Eco.label(id,kind,n)+"   [Tab]"
 			else:
-				coins += Eco.SCRAP_COINS
-				msg = "Spare gear   +%d coins"%Eco.SCRAP_COINS
+				var value:int = 24 if kind=="weapon" and n==3 else Eco.SCRAP_COINS
+				coins += value
+				msg = "Spare gear   +%d coins"%value
 		"potion","whetstone","rivet":
 			h[kind] += n
 			msg = "+%d "%n + kind

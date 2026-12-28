@@ -30,11 +30,14 @@ var flutter := 0
 var flame := 0
 
 func _initialize() -> void:
+	assert(A.BOSS_Y == (A.HEROES.size()+A.CREATURES.size())*40)
+	assert(A.SHEET.y == A.BOSS_Y+A.BOSSES.size()*80)
+	assert(A.TOOLS.size() == A.HEROES.size())
 	for key in PAINT:
 		palette[key] = Color(PAINT[key])
 	book = Image.create_empty(A.SHEET.x, A.SHEET.y, false, Image.FORMAT_RGBA8)
 	for kind in A.ROWS:
-		for frame in range(A.FRAMES if !A.TOOLS.has(kind) else 1):
+		for frame in range(A.FRAMES if !A.TOOLS.has(kind) else A.METALS):
 			var r := A.region(kind, frame)
 			cell = Image.create_empty(r.size.x, r.size.y, false, Image.FORMAT_RGBA8)
 			origin = A.pivot(kind)
@@ -51,6 +54,11 @@ func _initialize() -> void:
 				hero(kind)
 			else:
 				call(kind)
+			# Always leave room on each side for the single-pixel outline.
+			if not Rect2i(Vector2i.ONE,r.size-Vector2i(2,2)).encloses(cell.get_used_rect()):
+				push_error("%s frame %d exceeds its cell" % [kind,f])
+				quit(1)
+				return
 			outline()
 			book.blit_rect(cell, Rect2i(Vector2i.ZERO,r.size),r.position)
 	var err := book.save_png("res://art/cast.png")
@@ -108,6 +116,8 @@ func hero(kind:String) -> void:
 	var cloth:String = {
 		"knight":"Bbc4rf","archer":"GghHoO","mage":"Mmnlyl",
 		"berserker":"RrfSOD","druid":"GhaEel","tempest":"TtaAlC",
+		"rogue":"kMmNqQ","bard":"PqrOyl","paladin":"Yylwrp",
+		"frost":"BbcACi","alchemist":"GghHyl","reaper":"k01Nta",
 	}[kind]
 	var y := bounce
 	var x := reach/2
@@ -130,7 +140,7 @@ func hero(kind:String) -> void:
 		b("n",x+3,y+6,2,3)
 		b("y",x-6,y+10,13)
 		gleam(x,y+8,"l")
-	elif kind in ["druid","tempest"]:
+	elif kind in ["druid","tempest","frost","reaper"]:
 		oval(cloth[0],x,y+5,6,4)
 		b(cloth[1],cx-3,y+5,7,4)
 		b(cloth[2],cx+2,y+4,2,4)
@@ -162,6 +172,10 @@ func hero(kind:String) -> void:
 		stamp(sleeve-4,sy-3,["..#yyy#","##lLLly#","#ybccby#","#ybLwly#","#ybbLby#",".ybBBby#",".#ybBy#","..#yy#","...##"])
 	if kind == "berserker":
 		stamp(sleeve-3,sy-4,[".s.SS.",".SwwSw","SwsSsS","ussuus","DuuDuD",".D..D."])
+	if kind == "paladin":
+		stamp(sleeve-4,sy-3,["...lly","..lwwly",".lw444ly","lw4ylYly","y4ylwlYy",".y4YlYly",".Y4444y","..Y44y","...YY"])
+	if kind == "alchemist":
+		stamp(sleeve-3,sy-3,[".YdyY.",".4..4.","4iipi4","4qQQqi","4qqqq4",".3333."])
 	b(cloth[4],x-6,y,11,2)
 	b(cloth[5],x-4,y+1,7)
 	b("y",x+1,y+1,2,2)
@@ -247,6 +261,69 @@ func hero(kind:String) -> void:
 			for j in [-1,1]:
 				stamp(hx+j*5,hy-12,["......i","....iwA","...iwAa","..iAAat","..Aaat","yaaat","lytt","yy"],j)
 			gleam(hx+1,hy-7,"L")
+		"rogue":
+			# Velvet cat-ear hood and a trailing silk bandanna.
+			oval("k",hx,hy-5,8,6)
+			oval("M",hx,hy-6,8,6)
+			for j in [-1,1]:
+				stamp(hx+j*3,hy-16,[".....n","....nm","...nmm","..nmPm",".nmqPm","nmqPMm","mmmMMM"],j)
+			stamp(hx-7,hy-12,["...mmmmmmmn","..mnnmmmmmmmn",".mmmmMmnmmMnnn","mMMMkMmmmkMMMmn","MMkk#kMMk##kMMm","Mk###kkk####kkM"])
+			oval("#",hx+1,hy-4,6,3)
+			for j in [-1,1]:
+				eye(hx+1+j*3,hy-5,2,2,"l")
+			stamp(hx-5,hy-2,["qqQQqqqqQQqqq","PqqqqQQqqqqP",".PPqqqqqqqP","...PPPPPP."])
+			stamp(hx-13,hy-5-flutter/2,["PqP","qQQqP","..qQQqP","....PqqP","..qqqP","PqqPP"])
+			stamp(hx-9,hy-7,["yly","l.y","yly"])
+		"bard":
+			oval("D",hx,hy-6,8,7)
+			face(hx,hy,"d","O")
+			stamp(hx-7,hy-7,["ddooOooO..dood","dOoOooo....dOo","oodoo.......dd","dodd",".do","dOdo",".od","yly","doo","do"])
+			stamp(hx-10,hy-15,["......qqQQQQq","....qqQQqqqqqqq","..qqQQqqqqqqqqqq",".qqqqqqqqqqqqPPq",".qPPqqqPPPPPPyyl",".PPPPPyllyylllll","...yyYyyPPPPPPPPPP",".PPqqqqqqqqqqqqqqqqq","PPPPPPP","PPPP"])
+			stamp(hx-12,hy-18+flutter/2,[".iiA","iiaaa","..iiaa","...iiaa","...aaiat",".....aat","......tt",".......t"])
+			gleam(hx-5,hy-11,"L")
+		"paladin":
+			oval("Y",hx,hy-6,8,7)
+			oval("y",hx,hy-7,8,7)
+			oval("l",hx+1,hy-9,7,5)
+			oval("L",hx+1,hy-10,5,3)
+			stamp(hx-7,hy-8,["lyyyyylwylyyyyyy","yY####ylyY#####Y","yY#####yy######Y","ly#####y#######Y","yy#############Y","Yyl##########lyY",".YyylllyyylllyY","..YyyyyyyyyyyY"])
+			for j in [-1,1]:
+				eye(hx+1+j*3,hy-5,2,3,"C")
+				stamp(hx+j*6,hy-15-flutter/2,[".....w","....ww","...ww4","..ww43","..w43.w",".ww3.w4","yw4ww4","ly443","yyl3","Yyy","Yy"],j)
+			stamp(hx-1,hy-17,["..l",".yly","ylyly","yLwLy","ylyly",".yly","..y"])
+		"frost":
+			oval("b",hx,hy-4,8,8)
+			oval("C",hx,hy-5,8,7)
+			face(hx,hy,"3","i")
+			stamp(hx-8,hy-10,["CCiwiwwwiiiiiwi","CiwiwwiwwiwiwwwC","CiwiiwCiC.iC.wii","CiiCi..C.....CiC","3iwC..........CC","CiC...........C","3wiC..........i","3wiC..........C","Cii3..........C","3C3","3iC","3C"])
+			for j in [-1,1]:
+				stamp(hx+j,hy-18,["i","wi","wwC...i","iwi..ii","Cwi.Cwi",".Ci.wi.","bCiCiC","bCwCCcc","cCwCCCcc"],j)
+			gleam(hx+1,hy-10)
+			gleam(hx-6,hy-3,"w")
+		"alchemist":
+			oval("G",hx,hy-6,8,6)
+			stamp(hx-9,hy-14,["....hhHHhhHh","..hhHHhhhhhhh",".hgghhhhhgggghh",".ggggggggggggghh","ggggGHhghHhGggggh","ggGDDDDDDDDDDDGGg","DDDyYYYYYYYYYYyDD","uuYYYuuuUUuuYYYuu"])
+			face(hx,hy,"U","u")
+			b("Y",hx-8,hy-5,16,2)
+			for j in [-1,1]:
+				var gx:int = hx+1+j*4
+				oval("D",gx,hy-5,4,4)
+				oval("y",gx,hy-5,4,3)
+				oval("T",gx,hy-5,3,2)
+				b("t",gx-2,hy-4,5)
+				eye(gx,hy-6,2,3,"#")
+				b("w",gx-2,hy-6,2)
+			stamp(hx-10,hy-17-flutter/2,["..oh","..hee","...eh.hH","...gghe",".....G",".....G"])
+			b("u",hx+1,hy-2,2)
+		"reaper":
+			oval("k",hx,hy-6,9,7)
+			oval("#",hx+1,hy-5,7,6)
+			stamp(hx-10,hy-16,["........11","......111020","....1100000000","...11000kkkkk01","...100kkkkkkk001","..110kkk####kk001","..10kk########k001",".10kk##########k01",".00k###########k01","10kk###########kk0","10k#############k0","00k#############k0","0kk#############kk","kkk#############kk","kkk#############kk","kkk.............kk"])
+			stamp(hx-4,hy-9,["...44ww44","..44wwww44",".44wwwwwww4","344444wwwww4","344444444444","344444444443",".3444##4443","..3w4##4w3","..3w#ww#w3","...4.44.4"])
+			for j in [-1,1]:
+				oval("#",hx+1+j*3,hy-5,2,2)
+				eye(hx+1+j*3,hy-6,2,3,"a")
+			stamp(hx-10,hy-9-flutter,[".a..a","..a.a","..A.a","..Aaa",".aatt","attT","tTT","TT"])
 
 func face(x:int,y:int,hair:String,shine:String) -> void:
 	oval(hair,x+1,y-4,6,5)
@@ -263,7 +340,7 @@ func face(x:int,y:int,hair:String,shine:String) -> void:
 	b("U",x+2,y-2)
 
 func weapon(kind:String) -> void:
-	if kind != "bow":
+	if kind not in ["bow","dagger","lute","flask"]:
 		b("D",-5,-1,18,3)
 		b("o",-5,-1,18)
 		b("d",-4,0,18)
@@ -305,8 +382,69 @@ func weapon(kind:String) -> void:
 			b("y",-8,-1,1,3)
 			b("l",5,-1,1,3)
 			stamp(7,-5,[".C", "..aa", "...ay..A", "...yy.Awwii","...ylAAAiiiwww",".yylLaCCCCCCAiiw","...YyTtttCCCCC","...Yy.Ttttt","...aY..a","..aa",".t"])
+		"dagger":
+			stamp(-4,-4,["......ly","......yl",".......y.....iww","yyyYdYyl443iiww","lydddylwwwww43","YyddDYlCCC33","......y",".....yY",".....ly"])
+			b("q",3,-1,1,2)
+		"lute":
+			oval("D",3,0,7,6)
+			oval("d",4,-1,6,5)
+			oval("y",5,-1,5,5)
+			oval("O",5,-2,4,4)
+			oval("Y",5,-1,2,3)
+			oval("D",5,-1,2,2)
+			oval("k",5,-1,1,1)
+			stamp(8,-4,["......y.y",".....YYyYyy","dddddddoooody","SSSSSSSssYuY","YYYYYYYssdY","ssssssssuY",".....YYYyYy","......y.y"])
+			b("l",2,-4,2)
+		"hammer":
+			stamp(7,-8,[".444wwwww4","44wwwwwww44","12334443321",".133344432",".1YyyyyyY2",".2yylwlyy2","32ylLwLly23","3yylwLwlyy3","4ylylLlyly4","3yYYylyYYy3","32YYYYYYY23",".133344432",".123334432","12334443321","34444444443",".333333333"])
+		"scepter":
+			stamp(5,-7,[".......C","......iwi","...i..iwC..i","...CwiCwiCwC","...CiiiwiiiC",".C..CcbCbcC..C","..iCbCiiwCbCii","CCiwbCwwwCbwiC","..iCbCiiwCbCii",".C..CcbCbcC..C","...CiiiwiiiC","...CwiCwiCwC","...i..iwC..i","......iwi",".......C"])
+			b("i",2,-1,4)
+		"flask":
+			stamp(1,-6,[".........ooY","........Yooo",".......4i4Y","......4w4i4","...44iwi4C",".4iwiwi4C","4iwwiwi4C","4wHHhhHhC","4wHHhhhgC","3hHHhhhg3","3ghhhggg3",".3ggggg3","..33333"])
+			b("A",5,1,2)
+		"scythe":
+			b("1",-8,-1,18)
+			b("m",-8,0,18)
+			b("0",-8,1,18)
+			stamp(6,-6,["......yl","......yl3","....22yyy4","...2300lY24","..3w401n024","..2w401N0134","ly220nNnM134","..1200mM0124","....12yY1124","...m..001124","......m.0124","........0134","........014","........134","........14",".......14",".......4"])
+	if f>0:
+		forge(kind)
 	# Mitten over hilt.
 	stamp(-1,-2,["#DD#","Dssu#","DuuD#","DudD#",".DD#"])
+
+func forge(kind:String) -> void:
+	# Cold steel, rose quartz and sun gold. Keep each weapon recognisable
+	# at native resolution with a different edge and silhouette per tier.
+	var tones:String = ["","BTtcCiw","KRPqQSw","DdYylLw"][f]
+	for y in cell.get_height():
+		for x in cell.get_width():
+			var pixel := cell.get_pixel(x,y)
+			if pixel.a>0.0:
+				cell.set_pixel(x,y,palette[tones[roundi(pixel.get_luminance()*6.)]])
+	var px:int = [6,3,12,11,11,12,4,8,12,12,5,12][A.TOOLS.find(kind)]
+	var py:int = -1 if kind in ["lute","staff","flask"] else 0
+	var reach_y:int = [3,4,3,8,4,2,2,3,7,4,4,3][A.TOOLS.find(kind)]
+	match f:
+		1:
+			for j in [-1,1]:
+				for i in 4:
+					b("C",px-i,py+j*(reach_y+i),2)
+					b("T",px-i,py+j*(reach_y+i-1),2)
+			gleam(px,py,"w")
+		2:
+			for j in [-1,1]:
+				stamp(px-1,py+j*reach_y-2,["...pQ","..fQp","rfpP","fP"],j)
+			stamp(px-2,py-2,["..q",".qQq","qQwQq",".qQq","..q"])
+		3:
+			for j in [-1,1]:
+				for i in 5:
+					b("Y",px-i,py+j*(reach_y+i),4)
+					b("L",px-i,py+j*(reach_y+i),1)
+					b("y",px-i+1,py+j*(reach_y+i),1)
+				b("w",px-4,py+j*(reach_y+4))
+			stamp(px-3,py-3,["...y","..yly",".ylAly","ylawaLy",".yltly","..yly","...y"])
+			gleam(px+1,py-2)
 
 func slime() -> void:
 	var x := reach
@@ -820,3 +958,432 @@ func dragon() -> void:
 	b("R",dx-2,dy+2,2,2)
 	b("R",dx+5,dy+2,2,2)
 	stamp(dx-5,dy-20-flame,[".....y",".....ly","....olly","..o.olly...",".oooylllo.y",".foylllooyy","fooylllooff","foyylllloof",".fooylllyof","..fooyyoof","...fffoof","....rffr"])
+
+func crab() -> void:
+	var x := reach/2
+	var y := bounce
+	for j in [-1,1]:
+		for i in 3:
+			var u:int = x+j*(5+3*i)
+			var v:int = y+4-i+mini(step*j*2,0)
+			stamp(u,v,[".ffo","rfffr","r..rr","....r","...R"],j)
+	oval("K",x,y+1,10,6)
+	oval("r",x,y,10,6)
+	oval("f",x,y-1,9,5)
+	oval("p",x+1,y+2,6,3)
+	b("R",x-1,y+2,5)
+	b("w",x,y+2,2)
+	stamp(x-3,y-12,[".r.r..f",".f.rf.f","..ff.fp","...fpff","..fffr","...rr","..rrr"])
+	for j in [-1,1]:
+		var u:int = x+j*5
+		b("R",u-1,y-6,3,6)
+		oval("r",u,y-6,3,4)
+		oval("w",u,y-6,2,3)
+		eye(u,y-7)
+		var hx:int = x+j*12 + (1 if f==6 else 0)
+		var hy:int = y-3+step*j-(4 if f==5 else 0)
+		oval("R",hx,hy+1,4,5)
+		oval("r",hx,hy,4,5)
+		oval("f",hx,hy-1,4,4)
+		stamp(hx,hy-8,["...f","..pf","..fpr",".ffpr",".fffr","ffffr"],j)
+		stamp(hx,hy-7+(2 if f==6 else 0),["...r","..fr",".fffr","ffffp","ffffp"],-j)
+		b("p",hx-2,hy,2)
+		b("w",hx-3,hy-1)
+
+func wisp() -> void:
+	# A little reading lamp jelly. Tendrils wave at different phases.
+	var x := reach
+	var y := bounce*2
+	for j in range(-2,3):
+		for i in range(10-abs(j)):
+			var u := x+4*j+roundi(sin(i*0.59+flutter*0.73+j)*1.7)
+			b("T",u-1,y+i,3)
+			b("t",u,y+i,2)
+			if i>3: b("a",u,y+i)
+	oval("B",x,y-3,10,8)
+	oval("T",x,y-4,10,7)
+	oval("t",x,y-5,10,7)
+	oval("a",x,y-6,9,6)
+	oval("A",x-3,y-9,4,2)
+	b("w",x-5,y-10,4)
+	b("w",x-7,y-8)
+	oval("t",x+1,y-3,7,5)
+	oval("T",x+1,y-3,6,4)
+	for j in [-1,1]:
+		eye(x+j*3,y-5,2,3,"l")
+		b("Q",x+j*4,y-2,2)
+	for i in range(-2,3):
+		oval("B",x+5*i,y+1,2,2)
+		oval("C",x+5*i,y,2,2)
+		oval("i",x+5*i,y-1,1,1)
+	gleam(x+3,y+3+flame,"L")
+	gleam(x-12,y-7-flame,"C")
+	if f==6: gleam(x+12,y-4)
+
+func sentinel() -> void:
+	# The library's ancient brass diving suit.
+	var x := reach/2
+	var y := bounce
+	for j in [-1,1]:
+		stamp(j*5-3,6+mini(j*step*3,0),["Yyyyyo","YyYYyo","TTttTT","BBTTTBB","2223322","1111111"])
+	oval("B",x,y+3,10,7)
+	oval("T",x,y+3,9,6)
+	oval("t",x,y+3,7,5)
+	b("Y",x-8,y+5,17,2)
+	b("y",x-8,y+5,17)
+	stamp(x-2,y+3,[".yyy","ylLly","ylaly","yltly",".YYY"])
+	for j in [-1,1]:
+		var u:int = x+j*12
+		var v:int = y+step*j*2-(6 if f==5 else 0)+(4 if f==6 else 0)
+		oval("Y",u,v,4,6)
+		oval("y",u,v-1,4,5)
+		oval("l",u-1,v-3,2,2)
+		b("w",u-2,v-4,2)
+		oval("0",u,v+5,5,5)
+		oval("1",u,v+4,5,4)
+		b("2",u-4,v+2,9,4)
+		b("C",u-4,v+2,9)
+		for i in [-1,1]: b("0",u+i*2,v+4,1,4)
+	b("Y",x-3,y-16,7,5)
+	b("l",x-2,y-16,5)
+	b("t",x-1,y-15,3,3)
+	oval("D",x,y-5,10,9)
+	oval("Y",x,y-6,10,8)
+	oval("y",x,y-7,9,7)
+	oval("l",x-2,y-9,6,4)
+	b("L",x-4,y-12,5)
+	oval("D",x+1,y-5,8,6)
+	oval("y",x+1,y-5,7,6)
+	oval("T",x+1,y-5,6,5)
+	oval("B",x+1,y-4,6,4)
+	for j in [-1,1]:
+		eye(x+1+j*3,y-6,2,3,"p" if f==5 else "a")
+		b("Y",x+1+j*8,y-5,2,2)
+	b("i",x-2,y-9,3)
+
+func comet() -> void:
+	var x := reach
+	var y := bounce
+	# A tiny star with a superheated tail and two trailing cinders.
+	for i in 14:
+		var v := y-8+roundi(0.77*i+sin(i*0.5+flutter)*1.85)
+		var u := x-15+i
+		oval("r",u,v,2,2+i/4)
+		oval("f",u+1,v,2,1+i/4)
+		oval("y",u+1,v,1,i/4)
+	var points := [Vector2i(0,-1), Vector2i(-1,-1), Vector2i(1,-1), Vector2i(1,1), Vector2i(-1,1)]
+	for v:Vector2i in points:
+		for i in 6:
+			var px := x+v.x*(5+i)
+			var py := y+v.y*(5+i if !v.x else (2+i if v.y==1 else 1+i/3))
+			oval("o",px,py,5-i,5-i)
+			oval("y",px,py,4-i if i<5 else 0,4-i if i<5 else 0)
+	oval("l",x,y,8,8)
+	oval("L",x,y-2,7,5)
+	for j in [-1,1]:
+		eye(x+1+j*3,y-2)
+		b("p",x+j*5,y+1,3)
+		b("Y",x+1+j*3,y-3,2)
+		b("Y",x+1+j*4,y-4,2)
+	b("Y",x,y+2,3)
+	if f==6:
+		oval("K",x+1,y+3,3,2)
+		b("r",x,y+4,3)
+	gleam(x-10,y-10-flame,"l")
+	b("O",x-14,y+2+flame,2,2)
+
+func oracle() -> void:
+	var x := reach/2
+	var y := bounce*2
+	for j in [-1,1]:
+		var wy := y-10+flutter
+		stamp(x+j*6,wy,[".........i","........wi","......wwi4","...iwwii4","..iwwii4.i",".iwwwi4ii","iwwiiii44","wwiiii4.i","wiii4iii","iii44i4","ii4.i4","44.44"],j)
+		stamp(x+j*3,y+2,["..n","..Nn",".mnn","mNn","mn","m","Mn",".m"],j)
+	oval("M",x,y,8,7)
+	oval("m",x,y-1,8,6)
+	oval("y",x,y-1,7,6)
+	oval("w",x,y-1,6,5)
+	if shut:
+		b("q",x-5,y-1,11)
+	else:
+		oval("P",x+1,y-1,4,5)
+		oval("q",x+1,y-2,4,4)
+		oval("#",x+1,y-1,2,4)
+		b("w",x+2,y-3,2,2)
+		b("Q",x,y+1)
+	for j in [-1,1]:
+		stamp(x,y-13,[".l....l","ll...yl","yy..yl","ly.yy","llyylY","YlyY"],j)
+		gleam(x+j*8,y+5+flame,"Q")
+	b("l",x,y+5,1,3)
+	gleam(x,y+9,"l")
+
+func titan() -> void:
+	var x := reach/2
+	var y := bounce
+	for j in [-1,1]:
+		var u:int = x+j*5
+		stamp(u-4,4+mini(step*j*3,0),["..1M11M","..00mmM","..MMnmM",".mnnNnnm",".1100MMm","11111MMM","00M000MM","0000MMMM"])
+	oval("k",x,y,10,9)
+	oval("M",x,y-1,9,9)
+	oval("0",x,y-2,9,8)
+	for j in [-1,1]:
+		var u:int = x+j*12
+		var v:int = y+step*j*2-(6 if f==5 else 0)+(3 if f==6 else 0)
+		stamp(u,v-10,["...m","..nm",".nmm","nmmM","nmmM","mMM"],j)
+		oval("k",u,v-2,5,6)
+		oval("1",u,v-3,5,5)
+		oval("2",u,v-6,4,2)
+		b("N",u-2,v-7,4)
+		b("n",u-3,v+1,7,2)
+		oval("k",u,v+6,5,5)
+		oval("M",u,v+5,5,4)
+		b("m",u-4,v+3,9,2)
+		b("q",u-4,v+4,9)
+		for k in [-1,1]:
+			b("k",u+k*2,v+5,1,4)
+			b("n",u+k*2,v+5)
+		stamp(x+j*4,y-16,["....l","...ly","..lyy",".lyyY","lyyY","yyY"],j)
+	oval("M",x,y-6,8,7)
+	oval("1",x,y-7,8,6)
+	oval("0",x,y-6,8,5)
+	oval("#",x,y-5,7,4)
+	for j in [-1,1]:
+		eye(x+j*4,y-6,3,2,"l" if f==5 else "q")
+		stamp(x+j,y-7,["...yyyl","yyyyyY","YY"],j)
+	gem(x,y+4,"MmnN")
+
+func leviathan() -> void:
+	# Duke Inkwell. His eight arms guard the last surviving book of spells.
+	var x := reach
+	var y := bounce
+	for j in [-1,1]:
+		for arm in 3:
+			var lift:int = (7 if f==5 else 3 if f==6 else 0)
+			var length := 33-arm*5
+			for i in length:
+				var u := float(i)/(length-1)
+				var angle:float = u*4.2+arm*1.27+flutter*0.18
+				var px:int = x+j*(5+i+roundi(2.5*sin(angle)))
+				var py:int = y+8+roundi(9.5*sin(angle)+u*(arm*14-14-lift))
+				var r := 7-floori(5.0*u)
+				oval("B",px,py,r,r)
+				oval("T",px,py-1,r,r-1)
+				oval("t",px,py-2,r-1,r-1)
+				b("a",px,py-r-1,2)
+				if i%4==1:
+					oval("q",px,py+r-2,2,2)
+					oval("Q",px,py+r-3,2,1)
+				if i==length-1:
+					b("A",px-1,py-3,2)
+		var fx:int = x+j*17
+		stamp(fx,y-19+flutter,[
+			"...........CC",
+			".......CCCCa",
+			"....CCaaaat",
+			".CCaaaaatt",
+			"iaaaatttt",
+			"aaaattTT...C",
+			"aattTTTCCCa",
+			"ttttaaaaat",
+			"Taaaaaat",
+			"ttaattt",
+			"tttTT",
+			"TTT"
+		],j)
+	oval("B",x,y,21,17)
+	oval("T",x,y-5,22,21)
+	oval("t",x,y-8,22,20)
+	oval("a",x,y-11,21,17)
+	oval("C",x,y-15,19,13)
+	oval("i",x-2,y-19,14,8)
+	oval("w",x-8,y-21,4,2)
+	b("w",x-13,y-18,3)
+	b("i",x+11,y-15,4,2)
+	for j in [-1,1]:
+		for i in 3:
+			var dx:int = x+j*(18+i%2*2)
+			var dy:int = y-7+i*4
+			oval("t",dx,dy,2,2)
+			oval("a",dx,dy+1,1,1)
+		var ex:int = x+2+8*j
+		var ey := y-6
+		oval("T",ex,ey+1,8,8)
+		oval("Y",ex,ey,8,8)
+		oval("l",ex,ey,8,7)
+		oval("B",ex,ey,7,6)
+		oval("T",ex,ey+1,6,5)
+		oval("#",ex,ey,5,5)
+		if shut:
+			b("l",ex-3,ey,7)
+		else:
+			oval("y",ex+1,ey,3,4)
+			oval("l",ex+1,ey-1,2,3)
+			b("#",ex+1,ey-2,1,6)
+			b("w",ex+1,ey-2,2,2)
+		b("i",ex-5,ey-3,2,2)
+		b("w",ex-4,ey-4,2)
+		for i in 5:
+			b("T",ex+j*(2*i-3)-1,ey-7-i,3,2)
+			b("w",ex+j*(2*i-3)-1,ey-8-i,3,2)
+	b("y",x,y-7,5,2)
+	b("L",x,y-7,4)
+	oval("B",x+2,y+3,6,4)
+	if f in [5,6]:
+		oval("#",x+2,y+3,5,4)
+		oval("q",x+2,y+5,3,2)
+	for j in [-1,1]:
+		# Twin curling moustaches.
+		for i in range(20,0,-1):
+			var py := y+roundi(4.0*sin(i*0.22)+flutter*0.19)-1
+			var px:int = x+2+j*i
+			var r := 4-i/6
+			oval("B",px,py+1,r,r)
+			oval("4",px,py,r,r)
+			oval("w",px,py-1,r,r-1)
+	# Top hat with a coral plume and pearl clasp.
+	oval("B",x-4,y-25,14,4)
+	oval("0",x-4,y-26,14,3)
+	b("k",x-13,y-36,19,11)
+	b("0",x-12,y-36,16,9)
+	b("1",x-11,y-36,4,9)
+	oval("1",x-4,y-36,10,3)
+	oval("2",x-5,y-37,8,1)
+	b("Y",x-13,y-32,19,4)
+	b("l",x-13,y-32,19,2)
+	stamp(x-18,y-40,["...p..p","..pr..r.f",".fpr.r..r",".r.r.rffr",".r.fffff","pf.rf","rf.rf","rffff","..rrr","...rr"])
+	gem(x+1,y-29,"Ttaw")
+	# A gilded, open tome hovering between two smaller arms.
+	var book_y := y+10-(6 if f==5 else 0)
+	for j in [-1,1]:
+		for i in 15:
+			var px:int = x+i*j
+			var py := book_y-roundi(sin(i*0.20)*2)
+			b("K",px,py,1,13)
+			b("r",px,py+2,1,10)
+			b("Y",px,py,1,10)
+			b("s",px,py,1,8)
+			b("S",px,py,1,7)
+			b("w",px,py,1,3)
+			if i in [3,4,5,7,8,9,10,11]:
+				b("d",px,py+2)
+				b("d",px,py+4)
+		var u:int = x+j*16
+		oval("T",u,book_y+8,5,6)
+		oval("t",u,book_y+7,5,5)
+		oval("a",u,book_y+6,4,3)
+		b("A",u-3,book_y+5,3)
+	b("Y",x,book_y,1,10)
+	b("r",x+7,book_y+5,1,15)
+	b("R",x+8,book_y+5,1,15)
+	if f==5:
+		for i in 3: gleam(x+i*9-9,book_y-3-i%2*2,"w")
+
+func eclipse() -> void:
+	# Star Eater. Huge patterned lunar moth wings flex during windup.
+	var x := reach/2
+	var y := bounce
+	var flap := flutter
+	for j in [-1,1]:
+		var wx:int = x+17*j
+		var wy := y+9+flap
+		for i in 3:
+			var tx:int = wx+(i+1)*6*j
+			var ty:int = wy+10-i*5
+			oval("M",tx,ty,4,6)
+			oval("q",tx,ty-1,3,5)
+			oval("l",tx,ty+2,2,2)
+			oval("m",tx,ty-2,2,3)
+		oval("P",wx+j*7,wy,15,12)
+		oval("q",wx+j*7,wy-1,14,11)
+		oval("M",wx+j*7,wy-2,13,10)
+		oval("m",wx+j*7,wy-2,11,8)
+		oval("N",wx+j*7,wy-2,8,6)
+		oval("P",wx+j*7,wy-2,7,5)
+		gleam(wx+j*7,wy-2,"l")
+		# Scalloped upper wing with gold edging and an inlaid crescent.
+		for i in 36:
+			var px:int = x+j*(i+8)
+			var py:int = y-9-roundi(sin(i*0.049)*(23.-flap))+maxi(0,i-30)*2
+			var base:int = y+4-maxi(0,i-20)+roundi(1.4*sin(i*0.68))
+			var h := maxi(2,base-py)
+			b("M",px,py,1,h)
+			b("q",px,py,1,mini(4,h))
+			b("l",px,py,1,mini(2,h))
+			if h>8:
+				b("m",px,py+4,1,h-7)
+				b("M",px,py+6,1,h-8)
+			if h>15:
+				b("0",px,py+9,1,h-14)
+				b("n",px,base-5)
+		var ex:int = wx+j*11
+		var ey := y-13+flap
+		oval("P",ex,ey,9,8)
+		oval("q",ex,ey,8,7)
+		oval("l",ex,ey,7,6)
+		oval("M",ex+j*2,ey-2,6,6)
+		gleam(ex+j*3,ey-2,"L")
+		for i in 4:
+			gleam(x+j*(19+i*5),y-12-i*4+flap,"Q")
+		# Fanned antennae and tiny bells.
+		for i in 17:
+			var u:int = x+j*(5+roundi(pow(i*0.22,2.0)))
+			var v:int = y-i-19
+			b("Y",u-1,v,3)
+			b("l",u,v)
+		gem(x+j*17,y-35,"PqQw")
+	oval("M",x,y+4,13,18)
+	oval("m",x,y+4,12,17)
+	oval("P",x,y+5,11,16)
+	oval("q",x,y+7,10,13)
+	for i in 3:
+		var u := y+19-i*5
+		oval("M",x,u,6+i*2,5)
+		oval("m",x,u-1,6+i*2,5)
+		b("N",x-4-i,u+2,8+2*i)
+	for j in [-1,1]:
+		for i in 3:
+			var u:int = x+j*(12+i*3)
+			var v:int = y+15-i*6+step*j-(5 if f==5 else 0)
+			oval("M",u,v,4,5)
+			oval("n",u,v-1,3,4)
+			oval("N",u,v-2,2,3)
+			gleam(u,v-3,"w")
+	# A ruff of moon dust frames the shadow face.
+	for i in 18:
+		var angle := TAU*i/18.
+		var u := x+roundi(16.*cos(angle))
+		var v := y-8+roundi(14.*sin(angle))
+		oval("m",u,v+2,5,6)
+		oval("N",u,v+1,5,6)
+		oval("Q",u,v-1,5,5)
+		oval("w",u,v-2,4,4)
+	oval("P",x,y-8,17,15)
+	oval("q",x,y-9,16,14)
+	oval("l",x,y-9,15,13)
+	oval("M",x,y-9,14,12)
+	oval("#",x,y-8,13,11)
+	for j in [-1,1]:
+		var ex:int = x+1+j*6
+		if shut:
+			b("q",ex-3,y-8,6)
+		else:
+			oval("P",ex,y-8,4,6)
+			oval("q",ex,y-8,3,5)
+			oval("l",ex,y-9,2,4)
+			gleam(ex,y-9,"w")
+		b("q",ex+j*2,y-3,3)
+		b("w",ex+j*2,y-3)
+		for i in 4:
+			b("n",ex+j*(i*2-3)-1,y-13-i,3,2)
+		gleam(x+j*9,y-18,"N")
+	if f in [5,6]:
+		oval("P",x+1,y-2,4,4)
+		oval("#",x+1,y-2,3,3)
+		gleam(x+1,y-1,"l")
+	else:
+		b("n",x,y-3,3)
+	oval("y",x,y-24,7,7)
+	oval("L",x,y-25,6,6)
+	oval("M",x+1,y-27,6,6)
+	gleam(x+1,y-28,"Q")
+	gem(x,y+8,"PqQw")

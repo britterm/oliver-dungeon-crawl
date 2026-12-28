@@ -5,8 +5,9 @@ extends RefCounted
 const Map := preload("res://dungeon/map.gd")
 const TILE := Map.TILE
 const STEPS := [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
-const VOID := [Color("100f24"), Color("0c1025"), Color("160e20")]
-const DUST := [Color("ffdc8c"), Color("9bfff2"), Color("ff8e56")]
+const VOID := [Color("100f24"), Color("0c1025"), Color("160e20"), Color("06172a"), Color("090720")]
+const DUST := [Color("ffdc8c"), Color("9bfff2"), Color("ff8e56"), Color("96f9ff"), Color("ffe3ac")]
+const LOCKS := [Color("ffa46c"), Color("80ffcb"), Color("ffe491")]
 # The first eight atlas rows have sixteen 32px cells each.
 const FACADE := 32
 const RIM := 48
@@ -15,6 +16,7 @@ const DECOR := 80
 const LAMP := 92
 const SCATTER := 96
 const TRIM := 112
+const GATES := 140
 const LARGE := Vector2(128, 128)
 const UNIT := Vector2.ONE * TILE
 
@@ -24,6 +26,7 @@ var _cells := {} # floor/wall, bevel, detail, offset
 var _lights := {}
 var _centers := {}
 var _regions: Array[Rect2] = []
+var _doors: Array[Dictionary] = []
 
 func setup(map, level: int, seed_value: int) -> void:
 	_sheet = load("res://dungeon/terrain%d.png" % level)
@@ -31,11 +34,12 @@ func setup(map, level: int, seed_value: int) -> void:
 	_cells.clear()
 	_lights.clear()
 	_centers.clear()
+	_doors = map.doors
 	_regions.clear()
 	for i in 128:
 		_regions.append(Rect2(Vector2(i % 16, i / 16) * TILE, UNIT))
-	# Four mosaic seals, four light masks and four abyss backgrounds.
-	for i in 12:
+	# Four seals, four lights, four abyss backgrounds, eight gate views.
+	for i in 20:
 		_regions.append(Rect2(Vector2(i % 4, 2 + i / 4) * LARGE, LARGE))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([seed_value, level, "banners"])
@@ -43,13 +47,17 @@ func setup(map, level: int, seed_value: int) -> void:
 	var reserved := {}
 	for p in map.chests:
 		reserved[Map.cell_at(p)] = true
+	reserved[Map.cell_at(map.reward_pos)] = true
+	for door in _doors:
+		for cell in door.cells:
+			reserved[cell] = true
 	for i in map.rooms.size():
 		var pos: Vector2 = map.rooms[i].get_center()
 		if i == 0:
 			_centers[pos] = 128
 		elif i == map.rooms.size() - 1:
 			_centers[pos] = 129
-		elif rng.randf() < 0.5:
+		elif rng.randf() < 0.68:
 			_centers[pos] = rng.randi_range(130, 131)
 	for cell in map.tiles:
 		var room: int = map.tiles[cell]
@@ -80,7 +88,7 @@ func setup(map, level: int, seed_value: int) -> void:
 				_lights[p] = 0
 			elif rng.randf() < 0.72:
 				data.z = DECOR + rng.randi_range(0, 11)
-				if level == 2 and data.z >= DECOR + 4:
+				if level in [2, 5] and data.z >= DECOR + 4:
 					_lights[p] = 1
 		elif mask & 10:
 			var sign_x := 1 if mask & 2 else -1
@@ -94,6 +102,51 @@ func setup(map, level: int, seed_value: int) -> void:
 
 func paint(c: CanvasItem, view: Rect2, time: float) -> void:
 	_draw_terrain(c, view, time)
+	if _theme >= 3:
+		_motes(c, view, time)
+	_draw_gates(c, view.grow(72), time)
+
+func _draw_gates(c: CanvasItem, view: Rect2, time: float) -> void:
+	for door in _doors:
+		var pos: Vector2 = door.pos
+		if not view.has_point(pos):
+			continue
+		var frame: int = GATES + 4 * door.axis + (3 if door.open else door.id)
+		c.draw_texture_rect_region(_sheet, Rect2(pos - LARGE / 2, LARGE), _regions[frame])
+		if door.open:
+			continue
+		var tint: Color = LOCKS[door.id]
+		tint.a = 0.48 + 0.25 * sin(time * 3.0)
+		var size := Vector2.ONE * 64
+		c.draw_texture_rect_region(_sheet, Rect2(pos - size / 2, size), _regions[134], tint)
+		for i in 3:
+			var t := fposmod(time * 0.34 + i / 3.0, 1.0)
+			tint.a = sin(t * PI)
+			var spark := pos + Vector2(10 * sin(time * 2 + i * 2.0), -10 - 19 * t).round()
+			c.draw_rect(Rect2(spark, Vector2(1, 2)), tint)
+
+func _motes(c: CanvasItem, view: Rect2, time: float) -> void:
+	# One slow-moving accent per patch of world space, always beneath
+	# actors and effects. Pearly bubbles give way to twinkling stars.
+	var from := Vector2i((view.position / LARGE).floor())
+	var to := Vector2i((view.end / LARGE).ceil())
+	for y in range(from.y, to.y):
+		for x in range(from.x, to.x):
+			var seed_value := hash(Vector2i(x, y))
+			var t := fposmod(time * 0.13 + seed_value % 199 / 199.0, 1.0)
+			var tint: Color = DUST[_theme]
+			var p := Vector2(x, y) * LARGE + Vector2(12 + seed_value % 104, 12 + seed_value % 101)
+			if _theme == 3:
+				p.x += roundf(sin(time + x + y) * 7.0)
+				p.y = y * LARGE.y + 120 - roundf(t * 112)
+				tint.a = 0.26 * sin(t * PI)
+				c.draw_rect(Rect2(p - Vector2.ONE * 2, Vector2.ONE * 5), tint, false, 1.0)
+				tint.a *= 2
+				c.draw_rect(Rect2(p - Vector2.ONE, Vector2(2, 1)), tint)
+			else:
+				tint.a = 0.48 * pow(sin(t * PI), 8)
+				c.draw_rect(Rect2(p - Vector2(1, 0), Vector2(3, 1)), tint)
+				c.draw_rect(Rect2(p - Vector2(0, 2), Vector2(1, 5)), tint)
 
 func _draw_terrain(c, view: Rect2, time: float) -> void:
 	c.draw_rect(view.grow(2), VOID[_theme])

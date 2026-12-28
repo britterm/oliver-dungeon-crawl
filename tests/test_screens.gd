@@ -6,25 +6,25 @@ func _initialize():
 
 func _exercise():
 	var g=Game.new()
-	root.add_child(g)
 	g.profile=g.Profile.new()
-	g.sound.prefs=g.profile.prefs
+	root.add_child(g)
 	g.set_physics_process(false)
 	await process_frame
-	for screen in ["title","select","unlock","shop","controls","settings"]:
+	for screen in ["title","select","unlock","shop","sell","levels","controls","settings"]:
 		g.change(screen)
 		await process_frame
 		await process_frame
 		assert(g.ui.zones.size()>0)
 	g.profile.coins=510
-	g.profile.keys=20
+	g.profile.keys=90
 	for id in g.profile.heroes:
 		g.hero=id
 		g.change("select")
 		if not g.profile.heroes[id].open:g.action("open")
+		g.profile.prefs.hard=id!="knight"
 		g.action("start")
 		await process_frame
-		for level in 3:
+		for level in 5:
 			if level>0:
 				g.run._next()
 				g.world.enter(g.run)

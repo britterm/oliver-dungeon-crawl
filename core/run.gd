@@ -4,6 +4,12 @@ const Map = preload("res://dungeon/map.gd")
 const Battle = preload("res://combat/battle.gd")
 const Eco = preload("res://core/economy.gd")
 const Roster = preload("res://combat/roster.gd")
+const FLOORS = preload("res://dungeon/settings.gd").FLOORS
+const LOCKS = ["Copper","Jade","Boss"]
+var hard:bool
+var start_floor:int
+var gate_keys := {}
+var reward_spawned := false
 var profile
 var hero:String
 var run_seed:int
@@ -24,7 +30,10 @@ var result := ""
 var has_key := false
 var rng := RandomNumberGenerator.new()
 
-func _init(save_data,id:String,seed_value:int):
+func _init(save_data,id:String,seed_value:int,first:int=1):
+	hard = save_data.prefs.hard
+	start_floor = clampi(first,1,FLOORS.size())
+	level = start_floor-1
 	profile = save_data
 	hero = id
 	run_seed = seed_value
@@ -37,11 +46,13 @@ func _next():
 	room = 0
 	visits = {0:true}
 	has_key = false
+	gate_keys.clear()
+	reward_spawned = false
 	rng.seed = hash([run_seed,level,"treasure"])
 	map = Map.new()
-	map.generate(run_seed,level)
+	map.generate(run_seed,level,hard)
 	battle = Battle.new()
-	battle.setup(map,level,hero,profile.stats(hero))
+	battle.setup(map,level,hero,profile.stats(hero),hard)
 	drops.clear()
 	chests.clear()
 	for p in map.chests:
@@ -50,9 +61,19 @@ func _next():
 func boss_name() -> String:
 	return Roster.MONSTERS[battle.boss.kind].title
 
+func remaining() -> int:
+	return battle.enemies.size()-int(battle.boss.hp>0)
+
 func objective() -> String:
 	if has_key: return "Enter the portal"
-	if battle.boss.hp<=0: return "Collect the boss key"
+	if battle.boss.hp<=0: return "Take the unlock key"
+	for door in map.doors:
+		if door.open: continue
+		var gate:String = LOCKS[door.id]
+		if gate_keys.has(door.id): return "Open the "+gate+" gate"
+		for item in drops:
+			if item.get("gate",-1)==door.id: return "Take the "+gate+" key"
+		return "Hunt for the "+gate+" key"
 	return "Defeat "+boss_name()
 
 func tick(dt:float,cmd:Dictionary):
@@ -73,11 +94,16 @@ func tick(dt:float,cmd:Dictionary):
 				item = {"kind":"key","count":1}
 			else:
 				kills += 1
-				item = Eco.roll(rng,false,level)
+				var gate:int = e.actor.gate
+				item = {"kind":"door_key","count":1,"gate":gate} if gate>=0 else Eco.roll(rng,false,level)
 			if not item.is_empty(): _drop(item,e.pos)
 	if battle.player.hp<=0:
 		result="defeat"
 		return
+	if not reward_spawned and battle.boss.hp>0 and remaining()==0:
+		reward_spawned = true
+		chests.append({"pos":map.reward_pos,"open":false,"at":0.0,"special":true})
+		events.append({"type":"reward","pos":map.reward_pos})
 	var index:int = map.tiles.get(Map.cell_at(battle.player.pos),-1)
 	if index>=0:
 		room=index
@@ -99,9 +125,14 @@ func _take(i:int):
 	var item:Dictionary = drops.pop_at(i)
 	if item.kind=="key": has_key=true
 	var before:int = profile.coins
-	var msg:String = profile.collect(hero,item)
+	var msg:String
+	if item.kind=="door_key":
+		gate_keys[item.gate]=true
+		msg=LOCKS[item.gate]+" gate key   [M]"
+	else:
+		msg=profile.collect(hero,item)
 	earned += profile.coins-before
-	events.append({"type":"pickup","kind":item.kind,"pos":item.pos,"msg":msg})
+	events.append({"type":"pickup","kind":item.kind,"relic":item.kind=="weapon" and item.count==3,"pos":item.pos,"msg":msg})
 
 func target() -> Dictionary:
 	var choice := {}
@@ -111,13 +142,23 @@ func target() -> Dictionary:
 		if _close(item.pos,dist):
 			dist = battle.player.pos.distance_to(item.pos)
 			var name:String = Eco.label(hero,item.kind,item.count) if item.kind in Eco.GEAR else item.kind
+			if item.kind=="door_key": name=LOCKS[item.gate]+" key"
+			if item.kind=="key": name="unlock key"
 			choice = {"action":"take","idx":i,"hint":"Take "+name}
 	for i in chests.size():
 		if not chests[i].open and _close(chests[i].pos,minf(51,dist)):
 			dist = battle.player.pos.distance_to(chests[i].pos)
-			choice = {"action":"chest","idx":i,"hint":"Open chest"}
+			choice = {"action":"chest","idx":i,"hint":"Open relic chest" if chests[i].get("special",false) else "Open chest"}
+	if choice.is_empty():
+		for gate in map.doors:
+			if gate.open: continue
+			for cell in gate.cells:
+				if battle.player.pos.distance_to(map.center(cell))<=50:
+					var need:bool=not gate_keys.has(gate.id)
+					return {"action":"gate","idx":gate.id,"locked":need,
+						"hint":("Find the %s key" if need else "Open the %s gate")%LOCKS[gate.id]}
 	if choice.is_empty() and _close(map.exit,54):
-		var msg := "Finish the crawl" if level==3 else "Descend to floor %d"%(level+1)
+		var msg := "Finish the crawl" if level==FLOORS.size() else "Descend to floor %d"%(level+1)
 		choice = {"action":"exit","hint":msg if has_key else objective(),"locked":not has_key}
 	return choice
 
@@ -126,15 +167,21 @@ func interact():
 	var t := target()
 	match t.get("action",""):
 		"take": _take(t.idx)
+		"gate":
+			if not t.locked:
+				gate_keys.erase(t.idx)
+				map.unlock(t.idx)
+				events.append({"type":"gate","pos":map.doors[t.idx].pos})
 		"chest":
 			var chest:Dictionary = chests[t.idx]
 			chest.open = true
 			chest.at = clock
-			_drop(Eco.roll(rng,true,level),chest.pos)
+			var item:Dictionary = {"kind":"weapon","count":3} if chest.get("special",false) else Eco.roll(rng,true,level)
+			_drop(item,chest.pos)
 			events.append({"type":"chest","pos":chest.pos})
 		"exit":
 			if not has_key or battle.boss.hp>0: return
-			if level==3:
+			if level==FLOORS.size():
 				result="victory"
 				profile.wins+=1
 				profile.save()

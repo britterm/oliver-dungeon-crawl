@@ -8,18 +8,23 @@ const BOARD := Rect2i(Vector2i.ZERO, SIZE)
 
 var cells: Array[Vector2i] = []
 var edges: Array[Vector2i] = []
+var sections: Array[int] = []
 var last: int
 var _rng: RandomNumberGenerator
 
-func _init(rng: RandomNumberGenerator, length: int, total: int) -> void:
+func _init(rng: RandomNumberGenerator, length: int, total: int, gates: Array[int]) -> void:
 	assert(length >= 3 and length <= total and total < SIZE.x * SIZE.y)
 	_rng = rng
 	last = length - 1
 	var first := Vector2i(_rng.randi_range(0, SIZE.x - 1), _rng.randi_range(0, SIZE.y - 1))
 	assert_path(first)
 	var depth := []
+	var section := 0
 	for i in length:
 		depth.append(i)
+		if i in gates:
+			section += 1
+		sections.append(section)
 		if i > 0:
 			edges.append(Vector2i(i - 1, i))
 
@@ -38,15 +43,16 @@ func _init(rng: RandomNumberGenerator, length: int, total: int) -> void:
 		var origin: int = link[0]
 		edges.append(Vector2i(origin, cells.size()))
 		depth.append(depth[origin] + 1)
+		sections.append(sections[origin])
 		cells.append(link[1])
 
-	# At most one extra connection per branch chamber. A graph distance
-	# difference of 0 or 1 guarantees a loop cannot skip the main route.
+	# A loop can join nearby branches on the same side of a lock.
+	# Never create a second way around a gate, even at equal depth.
 	for i in range(length, cells.size()):
 		for j in i:
 			if j != last and absi(depth[i] - depth[j]) <= 1 and cells[i].distance_squared_to(cells[j]) == 1:
 				var edge := Vector2i(j, i)
-				if edge not in edges and _rng.randf() < 0.85:
+				if sections[i] == sections[j] and edge not in edges and _rng.randf() < 0.85:
 					edges.append(edge)
 					break
 

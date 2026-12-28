@@ -1,4 +1,4 @@
-## Repaint three pixel terrain atlases with
+## Repaint the five pixel terrain atlases with
 ## godot --headless -s dungeon/forge.gd
 ## Coordinates are 1:1 game pixels. Atlas rows are documented in scenery.gd.
 extends SceneTree
@@ -30,6 +30,24 @@ const THEMES := [
 		"lamp": ["b22233","fc562d","ff9e36","fff891"],
 		"rug": ["391735","57203a","762338","a63238","d45c3b","dd8840","ffc063"],
 		"glow": "ff511e"
+	},
+	{ # Sunken Archives
+		"floor": ["153748","1a4552","204e5a","235560","2e6069","39767c","549795"],
+		"wall": ["09182e","102840","184256","216172","33818b","53a5a4","76c6be"],
+		"plant": ["402035","73314d","aa4750","dc6654","ff9971","ffd18b"],
+		"gem": ["19687b","1bbfaf","73ffdc","effee4"],
+		"lamp": ["106281","20adc7","6bf7fc","eeffdf"],
+		"rug": ["092b48","0f425b","135275","207499","4cacc5","c59b5a","ffd689"],
+		"glow": "39efed"
+	},
+	{ # Starfall Spire
+		"floor": ["211c45","30255d","382e67","403571","4b407e","60528f","7868af"],
+		"wall": ["110f2b","211641","342164","503987","7259a7","937bc9","b6a3e4"],
+		"plant": ["322060","473796","554ab9","7070e6","9ea0ff","ece9ff"],
+		"gem": ["954ed7","dc6feb","ffb9fc","fff9f2"],
+		"lamp": ["834fbe","ec8fd6","ffda8d","fffbdc"],
+		"rug": ["211c4a","30205a","3e2764","63398f","aa66b0","cf9758","ffd27e"],
+		"glow": "f993fa"
 	}
 ]
 const GOLD := ["4d2b37","895037","d18443","f6bc58","ffeb97"]
@@ -46,7 +64,7 @@ var rug: Array
 var fire: Array
 
 func _initialize() -> void:
-	for index in 3:
+	for index in THEMES.size():
 		level = index + 1
 		var theme: Dictionary = THEMES[index]
 		rng.seed = 6514 * level
@@ -56,7 +74,7 @@ func _initialize() -> void:
 		gem = theme.gem
 		rug = theme.rug
 		fire = theme.lamp
-		atlas = Image.create_empty(512, 640, false, Image.FORMAT_RGBA8)
+		atlas = Image.create_empty(512, 896, false, Image.FORMAT_RGBA8)
 		for row in 8:
 			for i in 16:
 				paper = Image.create_empty(32, 32, false, Image.FORMAT_RGBA8)
@@ -76,6 +94,10 @@ func _initialize() -> void:
 			paper = Image.create_empty(128, 128, false, Image.FORMAT_RGBA8)
 			_abyss(i)
 			atlas.blit_rect(paper, Rect2i(0, 0, 128, 128), Vector2i(i * 128, 512))
+			for axis in 2:
+				paper = Image.create_empty(128, 128, false, Image.FORMAT_RGBA8)
+				_gate(i, axis)
+				atlas.blit_rect(paper, Rect2i(0, 0, 128, 128), Vector2i(i * 128, 640 + axis * 128))
 		for i in 4:
 			var tint := Color([theme.glow, theme.gem[2], theme.rug[5], "06051c"][i])
 			for y in 128:
@@ -109,6 +131,69 @@ func line(x: int, y: int, u: int, v: int, ink: String) -> void:
 	for j in steps + 1:
 		var t := float(j) / maxi(steps, 1)
 		dot(roundi(lerpf(x, u, t)), roundi(lerpf(y, v, t)), ink)
+
+func _gate(id: int, axis: int) -> void:
+	# Paint the grating across a north-south passage. Turn it sideways
+	# for east-west passages, then add upright pillars and an escutcheon.
+	var metal: Array = [
+		["522333", "983b34", "e36b3d", "ff995c", "ffd5a0"],
+		["0b3542", "0d685b", "2cc393", "70edaf", "c5ffec"],
+		GOLD, wall
+	][id]
+	var ink := "100d26"
+	round_box(14, 51, 100, 29, 2, "0b081a8a")
+	for y in [52, 74]:
+		rect(16, y, 96, 2, wall[1])
+		rect(16, y, 96, 1, wall[4])
+	if id < 3:
+		for x in range(20, 109, 8):
+			round_box(x - 3, 48, 7, 31, 3, ink)
+			rect(x - 2, 52, 4, 24, wall[3])
+			rect(x - 2, 52, 1, 24, wall[5])
+			round_box(x - 2, 49, 5, 7, 2, metal[2])
+			round_box(x - 1, 49, 2, 4, 1, metal[4])
+		for y in [56, 68]:
+			rect(16, y - 1, 96, 7, ink)
+			rect(16, y, 96, 4, metal[1])
+			rect(16, y, 96, 1, metal[3])
+			for x in range(19, 109, 8):
+				rect(x, y + 1, 2, 2, metal[0])
+				rect(x, y + 1, 2, 1, metal[4])
+	if axis == 0:
+		paper.rotate_90(CLOCKWISE)
+	for side in [-53, 53]:
+		var x: int = 64 + side * axis
+		var y: int = 64 + side * (1 - axis)
+		round_box(x - 10, y - 17, 20, 34, 4, ink)
+		round_box(x - 8, y - 15, 16, 30, 3, wall[2])
+		for h in [-9, 0, 9]:
+			round_box(x - 8, y + h - 5, 16, 8, 2, wall[4])
+			rect(x - 6, y + h - 5, 12, 1, wall[6])
+		round_box(x - 9, y - 12, 18, 18, 4, ink)
+		round_box(x - 7, y - 11, 14, 14, 3, metal[2])
+		round_box(x - 5, y - 9, 10, 10, 3, metal[0])
+		round_box(x - 4, y - 9, 8, 8, 2, metal[3])
+		rect(x - 2, y - 8, 3, 2, metal[4])
+	if id == 3:
+		return
+	for x in [46, 82]:
+		for j in [0, 4, 8]:
+			var h: int = (19 - j) if id == 2 else (9 - j)
+			var u: int = x + signi(x - 64) * j
+			line(u, 64 - h, u, 64 + h, metal[4])
+			line(u + 1, 64 - h, u + 1, 64 + h, metal[1])
+	var corner := [5, 12, 9][id] as int
+	round_box(47, 45, 34, 36, corner + 3, ink)
+	round_box(49, 47, 30, 31, corner, metal[1])
+	round_box(49, 46, 30, 29, corner, metal[4])
+	round_box(50, 48, 28, 27, corner, metal[2])
+	round_box(52, 50, 24, 24, corner - 2, metal[0])
+	round_box(54, 51, 20, 21, corner - 2, metal[1])
+	round_box(59, 54, 10, 10, 3, ink)
+	rect(61, 60, 6, 10, ink)
+	round_box(60, 55, 8, 7, 2, metal[4])
+	rect(62, 60, 4, 8, metal[4])
+	rect(62, 56, 4, 4, "fffdf0")
 
 func _slab(x: int, y: int, w: int, h: int, shade: int) -> void:
 	var bevel := r(1, 4) if level == 2 else r(1, 2)
@@ -152,6 +237,44 @@ func _floor(id: int) -> void:
 			var y := r(6, 23)
 			rect(x, y, r(2, 5), 2, stone[1])
 			dot(x, y + 2, stone[5])
+	# Small narrative details, lower contrast than pickups and enemies.
+	if id == 4 or id == 9:
+		var motif: Array = [
+			["....#....","...###...","#..###..#","##..#..##","###.#.###",".###.###.","....#...."],
+			["...###...","..##.##..",".#.###.#.","#########","...###...","...###...","..#####.."],
+			["..#..#...","....##...","..#.###..","..####.#.",".###.###.",".##...##.","..##.##.."],
+			["..#####..",".#..#..#.","#.#.#.#.#","..#.#.#..","...###...","....#....","...###..."],
+			["....#....","...###...","..#.#.#..","#########","..#.#.#..","...###...","....#...."]
+		][level - 1]
+		for y in motif.size():
+			for x in motif[y].length():
+				if motif[y][x] == "#":
+					rect(7 + x * 2, 10 + y * 2, 2, 2, stone[4])
+					rect(7 + x * 2, 9 + y * 2, 2, 2, stone[1])
+	if level == 1 and id in [1, 18, 25]:
+		for k in 13:
+			var x := r(1, 18)
+			var y := r(1, 8)
+			rect(x, y, r(1, 3), 2, plant[1] + "90")
+			dot(x, y, plant[3] + "bd")
+	elif level == 3 and id in [1, 11, 16]:
+		for k in 3:
+			line(8 + k * 4, 3, 3 + k * 4, 11, stone[0])
+			line(9 + k * 4, 4, 4 + k * 4, 11, stone[4])
+	elif level == 4 and id % 3 == 0:
+		for k in 4:
+			var x := r(2, 21)
+			var y := r(6, 26)
+			rect(x, y, r(5, 9), 1, stone[4])
+			rect(x + 3, y + 2, 3, 1, stone[5])
+	elif level == 5 and id % 4 == 0:
+		for k in 4:
+			var x := r(2, 28)
+			var y := r(3, 27)
+			if k == 0:
+				rect(x - 1, y, 3, 1, stone[4])
+				rect(x, y - 2, 1, 5, stone[4])
+			dot(x, y, stone[6])
 
 func _brick(x: int, y: int, w: int, h: int, shade: int) -> void:
 	var bevel := r(1, 3) if level == 2 else 1
@@ -188,6 +311,13 @@ func _facade(id: int) -> void:
 		for x in [3, 27]:
 			dot(x, 4, wall[6])
 			dot(x, 5, wall[1])
+	elif level >= 4:
+		rect(0, 7, 32, 1, GOLD[2])
+		rect(0, 8, 32, 1, GOLD[0])
+		for x in [7, 23]:
+			round_box(x - 3, 3, 7, 7, 3, GOLD[1])
+			round_box(x - 2, 3, 5, 5, 2, GOLD[3])
+			dot(x, 5, gem[0])
 	if id in [2, 11]:
 		for x in [1, 23]:
 			_brick(x, 10, 9, 18, 4)
@@ -295,6 +425,65 @@ func _pennant(x: int, y: int) -> void:
 		dot(x + 7 + d, y + 5 + j, GOLD[3])
 	rect(x + 7, y + 8, 1, 3, GOLD[4])
 
+func _shelf() -> void:
+	# Salt-stained gilt volumes beneath a double cornice.
+	round_box(0, 1, 32, 30, 3, wall[0])
+	for y in [2, 14, 26]:
+		rect(0, y, 32, 3, GOLD[0])
+		rect(1, y, 30, 1, GOLD[2])
+		rect(1, y + 1, 30, 1, GOLD[1])
+		if y == 26:
+			break
+		var x := 2
+		while x < 28:
+			var w := r(2, 4)
+			var h := r(5, 9)
+			var cover: Array = [plant, wall, rug, GOLD][r(0, 3)]
+			rect(x, y + 12 - h, w, h, cover[1])
+			rect(x, y + 12 - h, w - 1, h, cover[3])
+			rect(x, y + 13 - h, w - 1, 1, GOLD[3])
+			dot(x, y + 10, cover[4])
+			x += w + r(0, 1)
+	for x in [0, 30]:
+		rect(x, 4, 2, 22, GOLD[1])
+		rect(x, 4, 1, 22, GOLD[2])
+
+func _coral(x: int, y: int) -> void:
+	round_box(x - 8, y - 4, 16, 6, 2, wall[1])
+	for k in range(-2, 3):
+		var h := r(10, 18) - 2 * absi(k)
+		var tip := x + k * 4
+		for j in h:
+			var lx := x + roundi(4.0 * k * minf(1, 1.5 * j / h))
+			rect(lx - 2, y - j, 5, 2, plant[0])
+			rect(lx - 1, y - j, 3, 1, plant[3])
+			dot(lx - 1, y - j, plant[4])
+		round_box(tip - 2, y - h - 1, 5, 4, 1, plant[2])
+		rect(tip - 1, y - h - 1, 3, 2, plant[4])
+		dot(tip, y - h - 1, plant[5])
+	for k in 4:
+		var u := x + r(-6, 7)
+		round_box(u - 2, y - 2, 5, 4, 1, wall[2])
+		rect(u - 1, y - 2, 3, 1, wall[5])
+
+func _orrery(x: int, y: int, phase: int) -> void:
+	round_box(x - 12, y - 11, 25, 24, 8, wall[0])
+	round_box(x - 10, y - 10, 21, 21, 6, wall[1])
+	for j in 96:
+		var orbit := Vector2.from_angle(TAU * j / 96)
+		dot(x + roundi(orbit.x * 10), y + roundi(orbit.y * 10), GOLD[2])
+		var ring := Vector2(orbit.x * 13, orbit.y * 5).rotated(-0.6)
+		dot(x + roundi(ring.x), y + roundi(ring.y), GOLD[3])
+	for j in 6:
+		var planet := Vector2.from_angle(TAU * j / 6 + phase) * 10
+		round_box(x + roundi(planet.x) - 1, y + roundi(planet.y) - 1, 3, 3, 1, gem[2])
+	round_box(x - 5, y - 5, 11, 11, 3, plant[2])
+	round_box(x - 5, y - 5, 9, 9, 3, plant[3])
+	round_box(x - 3, y - 4, 5, 5, 2, plant[4])
+	rect(x - 3, y - 3, 2, 2, plant[5])
+	rect(x - 6, y + 10, 13, 2, GOLD[2])
+	rect(x - 3, y + 12, 7, 2, GOLD[1])
+
 func _lamp(i: int) -> void:
 	var h := [4, 7, 5, 6][i] as int
 	round_box(11, 12, 10, 16, 3, wall[0])
@@ -309,6 +498,25 @@ func _lamp(i: int) -> void:
 		_cap(16, 15, 9 + i % 2)
 		_cap(10, 15, 5)
 		_cap(21, 15, 5)
+	elif level == 4:
+		# A pearl nestled inside a scallop shell.
+		for k in range(-3, 4):
+			var tip := 16 + k * 3
+			var y := 4 + absi(k)
+			line(16, 14, tip, y + 1, plant[2])
+			round_box(tip - 2, y, 5, 5, 1, plant[3])
+			line(16, 14, tip, y, plant[4])
+			dot(tip, y, plant[5])
+		round_box(11, 7, 11, 9, 3, fire[0])
+		round_box(12, 7, 9, 8, 3, fire[2])
+		round_box(13 + i % 2, 8, 5, 4, 1, fire[3])
+	elif level == 5:
+		round_box(9, 1, 15, 14, 5, fire[1])
+		round_box(9, 1, 14, 13, 5, fire[2])
+		round_box(13, 0, 12, 11, 4, wall[1])
+		rect(19, 5 - i % 2, 1, 5, fire[3])
+		rect(18, 7 - i % 2, 3, 1, fire[3])
+		dot(24, 4 - i, gem[3])
 	else:
 		round_box(10, 8, 12, 7, 2, fire[0])
 		for j in 9:
@@ -354,6 +562,17 @@ func _hangings(i: int) -> void:
 		_crystal(17, 26, 8, 0)
 		if i % 2:
 			_cap(9, 28, 7)
+	elif level == 4:
+		_shelf()
+		if i % 3 == 0:
+			_coral(20, 30)
+	elif level == 5:
+		if i % 2:
+			_orrery(16, 15, i)
+		else:
+			_pennant(8, 4)
+			_crystal(9, 28, 9, -4)
+			_crystal(23, 28, 7, 4)
 	elif i % 2:
 		_pennant(r(5, 12), 4)
 	else:
@@ -390,6 +609,15 @@ func _scatter(i: int) -> void:
 		else:
 			_crystal(14, 20, 12, -3)
 			_crystal(18, 21, 9, 4)
+	elif level == 4:
+		_coral(16, 23)
+	elif level == 5:
+		if i % 2:
+			_crystal(13, 23, 10, -4)
+			_crystal(18, 22, 16, 3)
+			_crystal(21, 24, 7, 4)
+		else:
+			_orrery(16, 16, i)
 	else:
 		for k in range(r(2, 5)):
 			var x := r(5, 24)
@@ -417,7 +645,7 @@ func _inlay(mask: int) -> void:
 
 func _seal(variant: int) -> void:
 	var colors := stone if variant > 1 else rug
-	var rays := [[8, 6, 4][level - 1], 12, 6, 4][variant] as int
+	var rays := [[8, 6, 4, 10, 5][level - 1], 12, 6, 4][variant] as int
 	for y in 128:
 		for x in 128:
 			var p := Vector2(x - 63.5, y - 63.5)
@@ -457,7 +685,11 @@ func _seal(variant: int) -> void:
 			["...#####...", "..##..###..", ".###..##.#.", "#..######.#", "###########",
 			"....###....", "...#####...", "...#.#.#...", "...#####..."],
 			["#.........#", "##..###..##", ".#########.", "..#######..", "..#.###.#..",
-			"..##.#.##..", "...#####...", "...#.#.#...", "....###...."]
+			"..##.#.##..", "...#####...", "...#.#.#...", "....###...."],
+			["...#####...", "..#######..", "..#.###.#..", "..#######..", ".##.#.#.##.",
+			".#..#.#..#.", "#..##.##..#", "#..#...#..#", ".##.....##."],
+			[".....#.....", "#...###...#", ".###...###.", "..#.....#..", "###.....###",
+			"..#.....#..", ".###...###.", "#...###...#", ".....#....."]
 		][level - 1]
 		for y in crest.size():
 			for x in crest[y].length():
@@ -504,6 +736,50 @@ func _abyss(variant: int) -> void:
 			_cap(68, 91, 40)
 			_cap(48, 94, 25)
 			_cap(84, 103, 17)
+	elif level == 4:
+		# Schools of little lantern fish crossing the submerged stacks.
+		for j in 38:
+			var x := r(6, 104)
+			var y := r(1, 124)
+			rect(x, y, r(6, 19), 1, wall[3])
+			rect(x - 2, y + 2, 7, 1, wall[4])
+		for j in (5 if variant % 2 else 2):
+			var x := r(18, 107)
+			var y := r(24, 96)
+			for i in 8:
+				line(x - 12, y + i - 4, x, y, wall[4])
+			round_box(x - 7, y - 4, 17, 9, 4, wall[5])
+			round_box(x - 6, y, 15, 5, 2, wall[3])
+			dot(x + 5, y - 1, gem[3])
+			dot(x + 6, y - 1, gem[3])
+			line(x + 2, y - 5, x + 6, y - 11, wall[5])
+			round_box(x + 5, y - 12, 3, 3, 1, gem[2])
+		if variant == 1:
+			_coral(32, 113)
+			_coral(53, 115)
+	elif level == 5:
+		# Distant constellations and the rings of an unseen planet.
+		for j in 120:
+			var x := r(2, 125)
+			var y := r(2, 125)
+			if j % 20 == 0:
+				rect(x - 1, y, 3, 1, plant[4])
+				rect(x, y - 2, 1, 5, plant[4])
+			dot(x, y, plant[r(1, 5)])
+		if variant == 0:
+			var previous := Vector2i(14, 78)
+			for star in [Vector2i(25, 64), Vector2i(54, 80), Vector2i(63, 54), Vector2i(103, 39)]:
+				line(previous.x, previous.y, star.x, star.y, plant[2])
+				round_box(previous.x - 2, previous.y - 2, 5, 5, 2, gem[2])
+				previous = star
+			round_box(previous.x - 2, previous.y - 2, 5, 5, 2, gem[2])
+		elif variant == 1:
+			round_box(30, 31, 64, 64, 21, plant[2])
+			round_box(37, 34, 57, 61, 21, wall[1])
+			for i in range(-54, 55):
+				var y := 63 - roundi(i * 0.39)
+				rect(64 + i, y, 1, 4, plant[3])
+				dot(64 + i, y + 5, plant[4])
 	else:
 		# Strata and faint orange seams in a deep basalt chasm.
 		for j in 14:
@@ -526,5 +802,5 @@ func _abyss(variant: int) -> void:
 	for y in 128:
 		for x in 128:
 			var color := paper.get_pixel(x, y)
-			color.a *= [0.23, 0.13, 0.14][level - 1]
+			color.a *= [0.23, 0.13, 0.14, 0.20, 0.35][level - 1]
 			paper.set_pixel(x, y, color)

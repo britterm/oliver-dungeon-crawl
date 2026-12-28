@@ -14,6 +14,7 @@ var spectator_profile
 var demo_accumulator := 0.0
 var blur_callback
 var inspect := false
+var debug_mode := false
 var seed_override := 0
 var run
 var hero := "knight"
@@ -29,7 +30,13 @@ var last_foe := -1.0
 
 func _ready():
 	Controls.install()
-	profile=Profile.new(Profile.STORE)
+	if OS.has_feature("web"):
+		debug_mode=bool(JavaScriptBridge.eval("new URLSearchParams(location.search).get('debug')==='true'"))
+	if debug_mode:
+		profile=Profile.new()
+		for h in profile.heroes.values(): h.open=true
+	elif profile==null:
+		profile=Profile.new(Profile.STORE)
 	world.sprites=sprites
 	world.visible=false
 	ui.game=self
@@ -79,13 +86,13 @@ func tell(text:String):
 	note=text
 	note_time=2.1
 
-func start():
+func start(first:int=1):
 	if not profile.heroes[hero].open: return
 	var value:=seed_override if seed_override>0 else randi_range(100000,999999)
-	run=Run.new(profile,hero,411 if pilot else value)
+	run=Run.new(profile,hero,411 if pilot else value,first)
 	if pilot:
 		demo_accumulator=0
-		pilot.setup(run.map)
+		pilot.setup(run,true) # Demonstrate the full-clear chest on the first floor.
 	world.enter(run)
 	world.visible=true
 	change("play")
@@ -125,14 +132,15 @@ func action(id:String):
 		"back":
 			match screen:
 				"controls","settings":change(return_to)
+				"levels":change("select")
 				"map","pause","bag":change("play")
 				"leave":change("pause")
 				_:change("title")
 		"controls","settings":
 			return_to=screen
 			change(id)
-		"title","pause","bag","map","play","leave","select","shop","unlock":
-			if id=="shop" and not profile.heroes[hero].open: hero="knight"
+		"title","pause","bag","map","play","leave","select","shop","unlock","sell":
+			if id in ["sell","shop"] and not profile.heroes[hero].open: hero="knight"
 			if id=="unlock":
 				for k in profile.heroes:
 					if not profile.heroes[k].open:
@@ -149,7 +157,17 @@ func action(id:String):
 			pilot=preload("res://core/pilot.gd").new()
 			hero="knight"
 			start()
-		"start": start()
+		"start":
+			if debug_mode: change("levels")
+			else: start()
+		"level":
+			if debug_mode and screen=="levels": start(int(parts[1]))
+		"trade":
+			var item:String=parts[1]
+			var count:int=int(parts[2])
+			if profile.sell(hero,item,count):
+				tell("Sold %s for %d coins."%[ui.quantity(count,item),count*Eco.SALES[item]])
+				sound.play("coin")
 		"open":
 			if profile.unlock(hero):
 				ui.selected="start"
@@ -209,8 +227,11 @@ func _step(dt:float,cmd:Dictionary,fast:bool):
 	for e in run.events:
 		if e.type=="floor":
 			world.enter(run)
-			if pilot:pilot.setup(run.map)
-		else:world.reaction(e)
+			if pilot:pilot.setup(run)
+		elif e.type=="reward":tell("Relic chest at the boss gate!  [M]")
+		else:
+			world.reaction(e)
+			if e.type=="pickup" and e.get("relic",false): tell(e.msg)
 		if not fast:_sound_event(e)
 	world.advance(dt)
 	if run.result!="":
@@ -228,7 +249,7 @@ func _process(dt):
 		world.advance(dt)
 		if ending<=0:change("summary")
 	var track:=0
-	if run!=null:track=3 if run.battle.in_boss else run.level-1
+	if run!=null:track=3 if run.battle.in_boss else [0,1,2,1,0][run.level-1]
 	sound.mix(dt,track,run!=null and screen!="play")
 	ui.queue_redraw()
 	if inspect:preload("res://core/inspect.gd").publish(self)
@@ -249,5 +270,5 @@ func _sound_event(e):
 			if e.boss:sound.play("key")
 			else:sound.play("down",randf_range(0.88,1.1))
 		"pickup":sound.play(e.kind if e.kind in ["coin","key"] else "pickup")
-		"floor":sound.play("key")
+		"floor","reward":sound.play("key")
 		_:sound.play(e.type)

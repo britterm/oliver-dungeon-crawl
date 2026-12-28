@@ -1,5 +1,6 @@
 extends RefCounted
 ## A small shared pixel alphabet for the wallet, inventory and floor pickups.
+const GATES = [Color("ff9665"),Color("6fffba"),Color("ffda55")]
 const INK = Color("170f27")
 const GOLD = Color("ffc252")
 const SHINE = Color("fff6ad")
@@ -12,7 +13,7 @@ const RED = Color("ee3954")
 static func box(c:CanvasItem,x,y,w,h,col):
 	c.draw_rect(Rect2(x,y,w,h),col)
 
-static func icon(c:CanvasItem,id:String,pos:Vector2,s:float=1.0):
+static func icon(c:CanvasItem,id:String,pos:Vector2,s:float=1.0,tint:Color=GOLD):
 	c.draw_set_transform(pos.round(),0,Vector2.ONE*s)
 	match id:
 		"coin":
@@ -26,11 +27,11 @@ static func icon(c:CanvasItem,id:String,pos:Vector2,s:float=1.0):
 		"key":
 			box(c,-6,-8,12,9,INK)
 			box(c,-2,0,6,9,INK)
-			box(c,-5,-7,10,7,EDGE)
-			box(c,-4,-7,8,6,GOLD)
+			box(c,-5,-7,10,7,tint.darkened(0.45))
+			box(c,-4,-7,8,6,tint)
 			box(c,-2,-6,4,4,INK)
-			box(c,-1,0,2,8,GOLD)
-			box(c,1,3,2,2,GOLD)
+			box(c,-1,0,2,8,tint)
+			box(c,1,3,2,2,tint)
 			box(c,1,6,2,2,SHINE)
 			box(c,-4,-7,5,1,SHINE)
 		"potion","heart":
@@ -70,7 +71,7 @@ static func icon(c:CanvasItem,id:String,pos:Vector2,s:float=1.0):
 			box(c,-4,-7,8,8,PEARL)
 			box(c,-2,-5,4,6,INK)
 			box(c,-6,-2,12,9,EDGE)
-			box(c,-6,-2,12,7,GOLD)
+			box(c,-6,-2,12,7,tint)
 			box(c,-1,0,2,4,INK)
 		"crown":
 			box(c,-7,-2,14,6,GOLD)
@@ -83,18 +84,23 @@ static func icon(c:CanvasItem,id:String,pos:Vector2,s:float=1.0):
 		box(c,5,-11,3,9,Color("62ffaf"))
 	c.draw_set_transform(Vector2.ZERO)
 
-static func chest(c:CanvasItem,p:Vector2,opened:bool,age:float):
-	c.draw_set_transform(p.round())
+static func chest(c:CanvasItem,p:Vector2,opened:bool,age:float,special:=false,size:=1.0):
+	c.draw_set_transform(p.round(),0,Vector2.ONE*size)
+	if special and not opened:
+		c.draw_circle(Vector2.ZERO,22+sin(age*4)*2,Color("e5aeff44"))
+		for i in 5:
+			var phase:=age*2+i*TAU/5
+			box(c,18*cos(phase),15*sin(phase)-6,2,3,SHINE)
 	box(c,-14,7,28,5,Color(0,0,0,0.5))
 	box(c,-12,-3,24,14,INK)
 	box(c,-11,-2,22,11,Color("814331"))
-	box(c,-10,1,20,5,Color("bc5d30"))
+	box(c,-10,1,20,5,Color("8348c6") if special else Color("bc5d30"))
 	for x in [-10,7]: box(c,x,0,3,9,GOLD)
 	var lift:=roundi(lerpf(0,-6,minf(age*6,1.0))) if opened else 0
 	box(c,-12,lift-8,24,10,INK)
 	box(c,-10,lift-11,20,5,INK)
 	box(c,-11,lift-7,22,6,EDGE)
-	box(c,-10,lift-9,20,4,Color("e78637"))
+	box(c,-10,lift-9,20,4,Color("eab0ff") if special else Color("e78637"))
 	for x in [-10,7]: box(c,x,lift-9,3,9,GOLD)
 	box(c,-11,lift-2,22,2,GOLD)
 	box(c,-9,lift-9,18,1,SHINE)

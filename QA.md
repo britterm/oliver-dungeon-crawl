@@ -1,43 +1,46 @@
-# Release verification
+# Capes & Catacombs release verification
 
-Tested on 27 December 2026 on Apple silicon with Godot 4.6.1, GDScript, the Compatibility renderer and a release Web export. This is a record of automated playtests and visual inspection. No human timing study has been conducted.
+Tested on Apple silicon with Godot 4.6.1, GDScript, Compatibility and a single-threaded Web export. All playthrough times below come from automated runs on seed 411. No human timing study has been conducted.
 
 ## Game logic and integration
 
-- `SEEDS=1024 ./tools/test.sh --all` checks 3,072 seeded layouts across three themes. The generator suite flood-fills walkable tiles, checks room separation, minimum route length, exit access, boss retreat, chest and enemy spacing, path traversal, wall collisions and deterministic reproduction. Shortest routes averaged 219, 239 and 239 tiles respectively.
-- 180 combat checks cover normalized movement, sprint, dodge grace, damage, healing, the full halo multiplier matrix, all 18 hero attacks, projectile collisions, enemies and boss attack and retreat behavior. An arrow fired at point-blank range now sweeps the whole segment. Regression coverage includes that case and a wall blocking a projectile.
-- Profile tests cover class-local equipment, improvements, potions, each permanent tier and cap, affordability, shared coins and keys, irreversible unlocks and backup recovery. The fast run test places heroes at encounters and sets up final hits to isolate transitions and duplicate reward checks. It is separate from the full simulations.
-- The integrated pilot chooses movement, aim, dodge, sprint, weapon, charge and interaction commands. It sees geometry and attack warnings. All three starters and all three purchased heroes won from floor 1 through floor 3 on seed 411 without drinking a potion, equipping loot or buying a stat upgrade. Test wallets fund the three unlock purchases. Starter runs passed at 30 and 60 simulation steps per second. With sprint and dodge both disabled, the three starters fell on floor 1 on this seed.
-- The screen harness exercises all six heroes, menus, inventory, map, floor palettes, all three halos, arena rendering and end states. Automated tests use isolated browser contexts, temporary saves or memory-only profiles.
+- `SEEDS=1024 ./tools/test.sh --all` covers 5,120 distinct floor layouts. The dungeon suite checks reproducibility, collision, line of sight, room separation, navigation, chest spacing, difficulty consistency, key reachability and lock order. Each locked gate cuts off the next region. Opening the gates restores a route through the arena to the exit. Mean route lengths were 220, 239, 240, 258 and 259 tiles.
+- 1,700 combat assertions exercise the twelve kits, named weapon moves, attack interruption, shot expiry, parry timing and counters, sprint exhaustion, halo multipliers, hard mode HP and all five bosses. Tests check repeatability, varied transitions, retreat healing and warnings at arena boundaries.
+- Transactions use memory or temporary files. Regression cases include legacy six-hero saves, worn gear, permanent training, retained improvements, new unlocks, consumables, rejected sales, shared wallet and backup recovery.
+- The fast session test places every hero at encounters and arranges final hits. It checks each gate, all 60 hero and floor combinations, single full-clear rewards, local and persistent key separation, victory, defeat and replay. The separate pilot suite traverses maps using real movement, combat and interaction commands.
+- The screen harness draws menus, inventory, maps, arenas and normal and stacked halos. Browser automation uses disposable Chrome contexts. The debug picker and watchable demo have independent memory-only profiles.
 
 ## Balance measurements
 
-Elapsed simulated minutes, including combat, rounded to one decimal. The pilot sprints and knows the route. The first table uses side trips through every room. The second heads straight to the boss.
+The pilot sees warnings and knows the route to the key carriers. Its only purchases are hero unlocks with pre-funded test keys. In normal mode it uses starter gear and no potions. The full-clear route defeats every ordinary monster and collects a relic. The direct route follows the keys, so fast players can finish a floor sooner. Times are in simulated minutes.
 
-| Exploring | Mossbell Keep | Glowcap Grotto | Cinder Citadel |
-| --- | --- | --- | --- |
-| Knight | 5.9 | 6.6 | 7.0 |
-| Archer | 6.5 | 7.5 | 8.6 |
-| Mage | 6.0 | 6.8 | 8.0 |
+| Full clear | Mossbell Keep | Glowcap Grotto | Cinder Citadel | Sunken Archives | Starfall Spire |
+| --- | --- | --- | --- | --- | --- |
+| Knight | 5.5 | 5.8 | 5.9 | 7.8 | 7.9 |
+| Archer | 6.1 | 6.9 | 7.6 | 9.5 | 9.2 |
+| Mage | 5.7 | 6.4 | 7.2 | 8.9 | 8.4 |
 
-| Direct route | Mossbell Keep | Glowcap Grotto | Cinder Citadel |
-| --- | --- | --- | --- |
-| Knight | 3.2 | 3.8 | 4.2 |
-| Archer | 3.8 | 4.7 | 5.3 |
-| Mage | 3.4 | 4.1 | 4.7 |
+| Direct route | Mossbell Keep | Glowcap Grotto | Cinder Citadel | Sunken Archives | Starfall Spire |
+| --- | --- | --- | --- | --- | --- |
+| Knight | 3.7 | 3.8 | 4.0 | 5.0 | 5.1 |
+| Archer | 4.3 | 4.4 | 5.6 | 6.3 | 6.9 |
+| Mage | 4.3 | 4.3 | 5.1 | 6.0 | 5.6 |
 
-The 5–10 minute goal holds for the exploration trials. Direct paths and experienced players using upgraded or unlocked heroes can finish sooner. Survival and times on other seeds depend on execution, starting equipment and the encounters rolled. Generation coverage is much broader than full playthrough coverage.
+The three starters completed normal runs at both 30 and 60 simulation steps per second. All nine unlockable characters also finished at 30 Hz. Disabling sprint, dodge and parry led to first-floor defeats for all three starters. In the hard-mode run the pilot can drink available potions below 45% health. A Knight without potions fell on floor five in an earlier hard-mode trial. The Knight used two potions to finish that floor in the follow-up.
+
+Results vary by seed, player skill and upgrades. Layout checks cover many more seeds than combat playthroughs.
 
 ## Browser checks
 
-`node tests/web.cjs` drives the exported WebAssembly game in Chrome using Playwright. Engine logs identify WebGL 2 and single-threaded Emscripten. The run checks the following.
+`node tests/web.cjs` drives the release WebAssembly game in Chrome. Engine logs identify WebGL 2 and single-threaded Emscripten. Playwright checks the following.
 
-- Web Audio output after a gesture and silence after mute, settings persistence and viewport resizing.
-- Keyboard and mouse movement, Shift, both Ctrl and Space, left-click, E + click, full Q charge and release, F, Tab, map, pause and focus loss. A direct window blur hook covers cases Godot’s original notification missed.
-- Actual chest opening, manual pickup, bag pause and reload. A separate pre-funded fixture covers buying training and a key, rejecting another purchase, unlocking and starting Berserker, equipping and improving a weapon, and preserving the result across reloads.
-- Enemy hits in the first room, potion consumption, death, restart and a further reload.
-- A complete Knight demonstration against the release game, including all three boss fights, key pickups, exits, victory, three total keys, and no change to the spectator’s saved progress. The demo speeds up the simulation while Shift is held. It uses the same combat, damage and loot rules. This portion is driven by the pilot, while the other browser checks use Playwright mouse and keyboard input.
-- Screenshot review of the title, roster, shop, inventory, map, halo indicators, boss attacks, defeat and victory. Text weight, entrance directions and halo overlap were adjusted after review.
+- Web Audio output after a gesture, mute, settings persistence, input focus, viewport resizing and the displayed game title.
+- Movement, Shift stamina cost, both Ctrl and Space, left-click, E + click, full Q charge and release, right-click parry input, F, Tab, map, pause and blur.
+- Chest interaction, manual pickup and inventory pause. A simulated legacy save funds training and a key purchase, a Berserker unlock, equipment improvements and all three supply sales. Reloads verify both gear and wallet.
+- Hard mode hides the minimap and keeps the full map. A mid-run change takes effect next run. Enemy hits, healing, potion consumption, defeat and retained gear are checked in the first area.
+- Direct practice on each of the five floors, switching heroes, casting spells and selling a practice potion without changing the real profile.
+- A complete Knight demonstration goes through fifteen gates and five boss encounters to victory. The first floor also exercises the clear reward. Holding Shift accelerates playback. The same combat and loot rules apply, with all demo progress discarded.
+- Screenshots are written under output/playwright for visual review.
 
 ## Limits
 

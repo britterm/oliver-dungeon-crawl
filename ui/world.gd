@@ -50,7 +50,10 @@ func reaction(e:Dictionary):
 			trauma=2
 			col=run.battle.player.tint
 			amount=18
-		"chest": amount=16
+		"parry":
+			amount=22
+			floating.append({"pos":point-Vector2(0,34),"life":0.63,"text":"PARRY!","color":col})
+		"gate","chest": amount=16
 		_:return
 	for i in amount:
 		dust.append({"pos":point,"v":Vector2.from_angle(randf()*TAU)*randf_range(25,110),"life":randf_range(0.18,0.53),"color":col})
@@ -87,7 +90,7 @@ func _draw():
 	scenery.paint(self,view,time)
 	if area.has_point(run.map.exit): _portal(run.map.exit)
 	# Sparse drifting pollen, spores or embers. Stable positions in world space.
-	var color:Color=[Color("ffe07e"),Color("87f8ff"),Color("ff9b56")][run.level-1]
+	var color:Color=[Color("ffe07e"),Color("87f8ff"),Color("ff9b56"),Color("88f4ee"),Color("ffd3ff")][run.level-1]
 	for i in 25:
 		var u:=time*(1.0+0.04*(i%5))+i*13.0
 		var point:=Vector2(fposmod(i*133.0+sin(u)*5-focus.x,660)-10,fposmod(i*81.0-u*9-focus.y,390)-15)
@@ -97,14 +100,17 @@ func _draw():
 	if sim.in_boss:
 		_threshold()
 	for chest in run.chests:
-		if area.has_point(chest.pos): Icon.chest(self,chest.pos,chest.open,time-chest.at)
+		if area.has_point(chest.pos): Icon.chest(self,chest.pos,chest.open,time-chest.at,chest.get("special",false))
 	for item in run.drops:
 		if not area.has_point(item.pos):continue
 		var p:Vector2=item.pos
 		draw_circle(p,7,Color(0,0,0,0.4))
 		p.y+=-6+2*sin(time*5+p.x)-9*maxf(0,1-(time-item.at)*4)
-		if item.kind=="key": draw_circle(p,18,Color(1,0.9,0.3,0.27))
-		Icon.icon(self,item.kind,p,1.6 if item.kind=="key" else 1.0)
+		if item.kind in ["door_key","key"]:
+			var tint:Color=Icon.GATES[item.get("gate",2)]
+			draw_circle(p,18,Color(tint,0.27))
+			Icon.icon(self,"key",p,1.6,tint)
+		else: Icon.icon(self,item.kind,p)
 	sprites.ground(self,sim,time)
 	var visible_actors:=[]
 	for actor in sim.enemies:
@@ -133,7 +139,7 @@ func _draw():
 				draw_line(actor.pos+Vector2(0,-9),ring+offset,Color("22152c"),2)
 				ring+=offset
 				point+=offset
-			sprites.halo(self,ring,actor.halo,time)
+			sprites.halos(self,ring,actor.halos,time)
 		elif point.distance_to(sim.player.pos)<18:continue
 		var p:=point-Vector2(12,0)
 		draw_rect(Rect2(p,Vector2(24,4)),Color("130f22"))

@@ -6,7 +6,7 @@ PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 export PATH
 for part in html wasm js pck; do
     if [ ! -s "web/index.$part" ]; then
-        echo "Building Oliver's dungeon for the first time…"
+        echo "Building Capes & Catacombs for the first time…"
         ./tools/export.sh
         break
     fi

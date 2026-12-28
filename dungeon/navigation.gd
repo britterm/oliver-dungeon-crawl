@@ -10,6 +10,7 @@ const BODY := 12.0
 var tiles := {} # Vector2i → room ID, or -1 for a corridor
 var _nav := AStarGrid2D.new()
 var _cached := {}
+var _locked := {} # Overlay shared by collision, sight, projectiles and A*.
 
 func _rebuild(region: Rect2i) -> void:
 	_cached.clear()
@@ -21,7 +22,11 @@ func _rebuild(region: Rect2i) -> void:
 	_nav.update()
 	_nav.fill_solid_region(region, true)
 	for cell in tiles:
-		_nav.set_point_solid(cell, false)
+		if not _locked.has(cell):
+			_nav.set_point_solid(cell, false)
+
+func passable(cell: Vector2i) -> bool:
+	return tiles.has(cell) and not _locked.has(cell)
 
 static func cell_at(pos: Vector2) -> Vector2i:
 	return Vector2i((pos / TILE).floor())
@@ -31,12 +36,12 @@ static func center(cell: Vector2i) -> Vector2:
 
 func walkable(pos: Vector2, radius: float = 0.0) -> bool:
 	if radius <= 0.0:
-		return tiles.has(cell_at(pos))
+		return passable(cell_at(pos))
 	var a := cell_at(pos - Vector2.ONE * radius)
 	var b := cell_at(pos + Vector2.ONE * radius)
 	for y in range(a.y, b.y + 1):
 		for x in range(a.x, b.x + 1):
-			if not tiles.has(Vector2i(x, y)):
+			if not passable(Vector2i(x, y)):
 				return false
 	return true
 
@@ -66,7 +71,7 @@ func clear(a: Vector2, b: Vector2) -> bool:
 	# Grid traversal visits every crossed cell, including thin corner hits.
 	var origin := cell_at(a)
 	var target := cell_at(b)
-	if not tiles.has(origin) or not tiles.has(target):
+	if not passable(origin) or not passable(target):
 		return false
 	var delta := b - a
 	var step := Vector2i(delta.sign())
@@ -79,10 +84,10 @@ func clear(a: Vector2, b: Vector2) -> bool:
 			span[axis] = TILE / absf(delta[axis])
 	while origin != target:
 		var i := 0 if t.x <= t.y else 1
-		if t.x == t.y and not tiles.has(origin + Vector2i(0, step.y)):
+		if t.x == t.y and not passable(origin + Vector2i(0, step.y)):
 			return false
 		origin[i] += step[i]
-		if not tiles.has(origin):
+		if not passable(origin):
 			return false
 		if origin[i] == target[i]:
 			t[i] = INF
@@ -93,7 +98,7 @@ func clear(a: Vector2, b: Vector2) -> bool:
 func path(a: Vector2, b: Vector2) -> PackedVector2Array:
 	var from := cell_at(a)
 	var to := cell_at(b)
-	if not tiles.has(from) or not tiles.has(to):
+	if not passable(from) or not passable(to):
 		return PackedVector2Array()
 	var key := Vector4i(from.x, from.y, to.x, to.y)
 	if not _cached.has(key):

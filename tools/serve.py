@@ -78,7 +78,7 @@ def main():
             sys.exit(f"Another app is using port {options.port}. Close it and launch again to use your usual saves.")
         server = None
 
-    print(f"Oliver’s Dungeon Crawl   {url}", flush=True)
+    print(f"Capes & Catacombs   {url}", flush=True)
     if not options.no_browser:
         # Hand the local URL to Launch Services without browser scripting permissions.
         launched = (subprocess.call(["/usr/bin/open", url]) == 0

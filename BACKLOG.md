@@ -1,4 +1,20 @@
-# Release checklist
+# Capes & Catacombs release checklist
+
+## Oliver’s expansion
+
+| Milestone | Depends on | Acceptance | Status |
+|---|---|---|---|
+| Save and economy | Original release | Preserve old equipment, add six unlocks, four weapon slots per class, reduced potion odds and validated sales | Passed |
+| Dungeon | Generator | Five themes, two route gates and an arena lock. Every carrier reachable before its lock over many seeds, reward outside arena | Passed |
+| Battle | Roster and economy | Twelve kits, 36 weapon effects, finite projectiles, parry, stamina, displacement interrupts, unpredictable bosses, hard HP and halos | Passed |
+| Adventure | Dungeon and battle | Three local keys, no currency crossover, one clear chest and fifth-floor ending | Passed |
+| Presentation | Roster and dungeon | Name, portraits and sprites, attack effects, compact halos, richer scenery and maps, readable HUD | Passed |
+| Menus | Adventure and economy | Sell supplies, toggle hard, inspect equipment effects and launch isolated debug floors from URL | Passed |
+| QA and release | Integrated game | Headless suite, complete five-floor pilots, exported browser interaction, save migration, debug isolation, docs and source prepared for Pages | Passed |
+
+## Original release milestones
+
+The entries below record the initial three-floor release. The expansion above supersedes its counts and gate rules.
 
 Items are marked complete after integration checks. Dependencies appear in parentheses. All work stays at this repository root.
 
@@ -37,6 +53,6 @@ Items are marked complete after integration checks. Dependencies appear in paren
 - [x] E2 (E1) Export Web single-thread Compatibility. Exercise exported build using Playwright, including actual reload and keyboard/mouse, inspect screenshots and errors.
 - [x] E3 (E2) Provide and verify loopback-only double-click Mac launcher, build instructions, credits, tuning notes, Git history and clean status.
 
-## Release record
+## Original release record
 
-All release items passed. See QA.md for measured timings, fixtures and test boundaries. The game ships locally with Mossbell Keep, Glowcap Grotto and Cinder Citadel. Unlock prices are 3, 5 and 7 keys. Extra decisions include class-specific inventories, a collection-only auto-pickup toggle, a safe starter chest, a map and a watchable save-isolated run. The main balance uncertainty is how quickly new human players will progress.
+All release items passed. See QA.md for measured timings, fixtures and test boundaries. The first version shipped with Mossbell Keep, Glowcap Grotto and Cinder Citadel. Original unlock prices were 3, 5 and 7 keys. Extra decisions include class-specific inventories, a collection-only auto-pickup toggle, a safe starter chest, a map and a watchable save-isolated run. The main balance uncertainty is how quickly new human players will progress.

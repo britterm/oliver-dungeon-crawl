@@ -3,6 +3,7 @@ extends RefCounted
 ## determine geometry, damage coefficients, timing and bonus effects.
 
 const Data := preload("res://combat/roster.gd")
+const Relics := preload("res://combat/relics.gd")
 
 static func use(sim, dt: float, cmd: Dictionary) -> void:
 	var p: Dictionary = sim.player
@@ -18,7 +19,7 @@ static func use(sim, dt: float, cmd: Dictionary) -> void:
 		mode = 2
 	elif not cmd.get("attack", false) or p.attack_cd > 0.0:
 		return
-	var spec: Dictionary = Data.HEROES[p.kind].moves[mode]
+	var spec := Relics.move_for(p.kind, p.weapon, mode)
 	p.attack_cd = spec.delay
 	p.swing = 1.0
 	p.mode = mode
@@ -29,7 +30,17 @@ static func use(sim, dt: float, cmd: Dictionary) -> void:
 	var color: Color = spec.get("tint", p.tint)
 	if mode == 2:
 		color = color.lightened(0.22)
+	p.guard = maxf(p.guard, spec.get("guard", 0.0) * strength)
+	p.stamina = minf(100.0, p.stamina + spec.get("stamina", 0.0) * strength)
+	_cast(sim, spec, strength, color)
+	# Echoes use the post-step origin, so a dash can finish in a nova.
+	if spec.has("echo"):
+		_cast(sim, spec.echo, strength, color.lightened(0.22))
+
+static func _cast(sim, spec: Dictionary, strength: float, color: Color) -> void:
+	var p: Dictionary = sim.player
 	var power: float = p.damage * spec.power * strength
+	p.heal += spec.get("heal", 0.0) * strength
 	var count: int = spec.get("count", 1)
 	var fan := deg_to_rad(spec.get("fan", 0))
 	if spec.style == "arrow" or spec.style == "orb":
@@ -75,10 +86,8 @@ static func use(sim, dt: float, cmd: Dictionary) -> void:
 			sim.hurt_mob(m, power, origin, spec.get("push", 0.0), spec.get("slow", 0.0))
 	if spec.has("step"):
 		p.pos = sim.map.slide(p.pos, p.aim * spec.step, p.radius)
-		p.guard = maxf(p.guard, spec.get("guard", 0.0))
-	if spec.has("heal") or (spec.has("drain") and connected):
-		var healing: float = spec.get("heal", spec.get("drain", 0)) * strength
-		p.heal += healing
+	if connected:
+		p.heal += spec.get("drain", 0.0) * strength
 
 static func clipped(map, origin: Vector2, tip: Vector2) -> Vector2:
 	# End long attacks and their art on the near side of the wall.
@@ -115,5 +124,5 @@ static func _chain(sim, spec: Dictionary, origin: Vector2, tip: Vector2, power: 
 			break
 		visited[target.id] = true
 		sim.fx("line", origin, 5.0, color, origin.direction_to(target.pos), nearest)
-		sim.hurt_mob(target, power, origin, 0.0, 0.0)
+		sim.hurt_mob(target, power, origin, spec.get("push", 0.0), spec.get("slow", 0.0))
 		origin = target.pos

@@ -1,5 +1,5 @@
-## A deterministic dungeon. Logical graph, geometry and encounters consume
-## one local PRNG. Scenery consumes its own so art can evolve independently.
+## A deterministic dungeon. Locks, scenery and challenge modifiers use
+## separate seeds so changing difficulty does not reroll the floor.
 extends "res://dungeon/navigation.gd"
 
 const Route := preload("res://dungeon/route.gd")
@@ -11,21 +11,31 @@ var rooms: Array[Rect2] = []
 var links: Array[Vector2i] = []
 var spawns: Array[Dictionary] = []
 var chests: Array[Vector2] = []
+var doors: Array[Dictionary] = []
+var reward_pos: Vector2
 var _rng := RandomNumberGenerator.new()
 var _floor: Dictionary
 
-func generate(seed_value: int, level: int) -> void:
+func generate(seed_value: int, level: int, hard: bool = false) -> void:
 	_rng.seed = hash(Vector2i(seed_value, level))
 	_floor = Settings.FLOORS[level - 1]
 	tiles.clear()
+	_locked.clear()
 	rooms.clear()
 	spawns.clear()
 	chests.clear()
-	var route := Route.new(_rng, _floor.route, _floor.rooms)
+	doors.clear()
+	var locks := RandomNumberGenerator.new()
+	locks.seed = hash([seed_value, level, "locks"])
+	var length: int = _floor.route
+	var gates: Array[int] = [locks.randi_range(3, 5), locks.randi_range(length - 6, length - 4), length - 1]
+	var route := Route.new(_rng, length, _floor.rooms, gates)
 	var last: int = _floor.rooms - 1
 	# Public room order always has the arena last.
 	var arena: Vector2i = route.cells.pop_at(route.last)
 	route.cells.append(arena)
+	route.sections.remove_at(route.last)
+	route.sections.append(3)
 	links = route.edges
 	for i in links.size():
 		for axis in 2:
@@ -48,11 +58,68 @@ func generate(seed_value: int, level: int) -> void:
 		_room(i, hub, size, i != 0 and i != last)
 	for link in links:
 		_passage(hubs[link.x], hubs[link.y])
+	# The first edges follow the main route even after renumbering.
+	for gate in gates:
+		var edge := links[gate - 1]
+		_add_door(hubs[edge.x], hubs[edge.y], rooms[edge.y])
 	_rebuild(Rect2i(Vector2i.ZERO, Settings.STRIDE * Route.SIZE))
 	start = center(hubs[0])
 	boss_room = rooms[-1]
 	exit = center(hubs[-1] + Vector2i(0, -5))
 	_populate(hubs)
+	_assign_keys(locks, route.sections)
+	_set_halos(hard)
+
+func _add_door(a: Vector2i, b: Vector2i, room: Rect2) -> void:
+	# Across all three corridor cells, exactly one tile outside the
+	# destination hall. The bend and guards stay on the approach side.
+	var axis := 0 if absi(a.x - b.x) > absi(a.y - b.y) else 1
+	var step := Vector2i.ZERO
+	step[axis] = signi(b[axis] - a[axis])
+	var middle := b
+	middle[axis] = cell_at(room.position)[axis] - 1 if step[axis] > 0 else cell_at(room.end)[axis]
+	var across := Vector2i(-step.y, step.x)
+	var cells: Array[Vector2i] = [middle - across, middle, middle + across]
+	for cell in cells:
+		_locked[cell] = true
+	doors.append({"id": doors.size(), "axis": axis, "pos": center(middle), "open": false,
+		"approach": center(middle - step), "cells": cells})
+	if doors.size() == 3:
+		reward_pos = center(middle - step * 2)
+
+func unlock(id: int) -> void:
+	if id < 0 or id >= doors.size() or doors[id].open:
+		return
+	doors[id].open = true
+	for cell in doors[id].cells:
+		_locked.erase(cell)
+		_nav.set_point_solid(cell, false)
+	_cached.clear()
+
+func _assign_keys(locks: RandomNumberGenerator, sections: Array[int]) -> void:
+	# Every key goes on a living chamber monster between consecutive
+	# gates. Selecting only existing spawns also preserves pack balance.
+	var candidates := [[], [], []]
+	for entry in spawns:
+		entry.gate = -1
+		var room: int = tiles[cell_at(entry.pos)]
+		if room > 0 and room < rooms.size() - 1:
+			candidates[sections[room]].append(entry)
+	for i in candidates.size():
+		var pack: Array = candidates[i]
+		pack[locks.randi_range(0, pack.size() - 1)].gate = i
+
+func _set_halos(hard: bool) -> void:
+	for entry in spawns:
+		var halos: Array[String] = []
+		if not entry.halo.is_empty():
+			halos.append(entry.halo)
+			if hard:
+				var pool := Settings.HALOS.duplicate()
+				pool.erase(entry.halo)
+				for i in _rng.randi_range(0, 2):
+					halos.append(pool.pop_at(_rng.randi_range(0, pool.size() - 1)))
+		entry.halos = halos
 
 func _pick(options: Array):
 	return options[_rng.randi_range(0, options.size() - 1)]

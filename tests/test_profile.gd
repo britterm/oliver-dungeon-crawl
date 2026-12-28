@@ -11,7 +11,9 @@ func _init():
 	assert(p.train("knight","armor") and p.stats("knight").armor==5)
 	assert(p.stats("archer")==other)
 	assert(p.buy_key() and p.coins==0 and p.keys==1)
-	for id in ["berserker","druid","tempest"]:
+	assert(p.heroes.size()==12)
+	assert(not p.sell("rogue","potion"))
+	for id in Profile.Heroes.keys().slice(3):
 		p.keys = Eco.price(id)
 		assert(not p.train(id,"damage"))
 		assert(p.unlock(id) and p.keys==0 and p.heroes[id].open)
@@ -43,6 +45,16 @@ func _init():
 	var old_coins:int=p.coins
 	p.collect("mage",{"kind":"weapon","count":2})
 	assert(p.coins==old_coins+Eco.SCRAP_COINS and p.heroes.mage.gear.weapon[2]==Eco.MAX_PLUS)
+	for item in Eco.SALES:
+		assert(not p.sell("mage",item,-1) and not p.sell("mage",item,0))
+		var n:int=p.heroes.mage[item]
+		var wallet:int=p.coins
+		assert(not p.sell("mage",item,n+1))
+		assert(n>0 and p.sell("mage",item,n))
+		assert(p.coins==wallet+n*Eco.SALES[item] and p.heroes.mage[item]==0)
+	assert(not p.sell("mage","weapon") and not p.sell("ghost","potion"))
+	p.collect("mage",{"kind":"potion","count":1})
+	p.prefs.hard=true
 	p.keys=9
 	p.coins=173
 	p.prefs.auto=false
@@ -50,10 +62,23 @@ func _init():
 	assert(not p.save_error)
 	var loaded = Profile.new(file)
 	assert(loaded.heroes==p.heroes and loaded.coins==173 and loaded.keys==9 and not loaded.prefs.auto)
-	assert(loaded.heroes.mage.potion==1 and loaded.stats("mage")==p.stats("mage"))
+	assert(loaded.prefs.hard and loaded.heroes.mage.potion==1 and loaded.stats("mage")==p.stats("mage"))
 	loaded.save()
 	FileAccess.open(file,FileAccess.WRITE).store_string("{broken")
 	assert(Profile.new(file).heroes==p.heroes)
+	# A pre-expansion profile has six heroes, three weapon slots and no hard flag.
+	var old:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(file+".bak"))
+	for id in Profile.Heroes.keys().slice(6): old.heroes.erase(id)
+	old.prefs.erase("hard")
+	for h in old.heroes.values(): h.gear.weapon.resize(3)
+	FileAccess.open(file,FileAccess.WRITE).store_string(JSON.stringify(old))
+	var upgraded=Profile.new(file)
+	assert(upgraded.coins==173 and not upgraded.prefs.hard)
+	assert(upgraded.heroes.size()==12 and not upgraded.heroes.rogue.open)
+	assert(upgraded.heroes.mage==p.heroes.mage)
+	assert(upgraded.stats("mage").weapon==2)
+	upgraded.collect("mage",{"kind":"weapon","count":3})
+	assert(upgraded.equip("mage","weapon",3) and Profile.new(file).stats("mage").weapon==3)
 	for suffix in ["",".bak"]: DirAccess.remove_absolute(file+suffix)
 	print("PASS progression, equipment and save recovery")
 	quit()

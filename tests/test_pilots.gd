@@ -3,6 +3,7 @@ extends SceneTree
 ## the route and sees incoming attacks. No health, item or actor edits.
 ## -- explore visits all side rooms. -- reckless skips sprint and dodge.
 ## -- native-step uses 60 Hz. Default exercises the main path at 30 Hz.
+## -- hard uses normal potion supplies for the three starter builds.
 ## -- unlocked buys each locked character from a pre-funded test wallet.
 
 const Profile := preload("res://core/profile.gd")
@@ -15,9 +16,10 @@ func _init() -> void:
 	var dt := 1.0 / (60.0 if args.has("native-step") else 30.0)
 	var reckless := args.has("reckless")
 	var failures := 0
-	var heroes := ["berserker","druid","tempest"] if args.has("unlocked") else ["knight","archer","mage"]
+	var heroes := Profile.Heroes.keys().slice(3) if args.has("unlocked") else ["knight","archer","mage"]
 	for hero in heroes:
 		var profile := Profile.new()
+		profile.prefs.hard = args.has("hard")
 		if args.has("unlocked"):
 			profile.keys = profile.Eco.price(hero)
 			if not profile.unlock(hero) or profile.keys != 0:
@@ -27,16 +29,18 @@ func _init() -> void:
 		var run := Run.new(profile, hero, SEED)
 		var pilot := Pilot.new()
 		pilot.evasive = not reckless
-		for level in [1,2,3]:
+		for level in range(1,Run.FLOORS.size()+1):
 			var map = run.map
 			var sim = run.battle
-			pilot.setup(map, args.has("explore"))
+			pilot.setup(run, args.has("explore"))
 			var elapsed := 0.0
 			var injury := 0.0
+			var drinks := 0
 			var boss_start := -1.0
 			var command := {}
 			var p: Dictionary = sim.player
 			while elapsed < 660.0 and run.result.is_empty() and run.level == level:
+				if run.hard and p.hp<0.45*p.max_hp and profile.drink(hero,p)>0: drinks += 1
 				command = pilot.command(sim)
 				run.tick(dt, command)
 				elapsed += dt
@@ -46,15 +50,17 @@ func _init() -> void:
 				if boss_start < 0.0 and sim.in_boss:
 					boss_start = elapsed
 
-			var advanced: bool = run.level == level + 1 if level < 3 else run.result == "victory"
-			var ok: bool = advanced and p.hp > 0.0 and sim.boss.hp <= 0.0 and profile.keys == level
+			var advanced: bool = run.level == level + 1 if level < Run.FLOORS.size() else run.result == "victory"
+			var ok: bool = map.doors.all(func(d):return d.open) and advanced and p.hp > 0.0 and sim.boss.hp <= 0.0 and profile.keys == level
 			ok = ok and run.bosses == level and stats == profile.stats(hero)
+			if args.has("explore"): ok = ok and sim.enemies.is_empty() and profile.heroes[hero].gear.weapon[3]>=0
 			var label := "pass" if ok else "FAIL"
 			if reckless and run.result == "defeat":
 				label = "expected defeat"
 			elif not ok:
 				failures += 1
-				print("Failed at ",p.pos," next ",pilot.tour," command ",command," boss hp ",sim.boss.hp)
+				print("Failed at ",p.pos," next ",pilot.destination," command ",command," boss hp ",sim.boss.hp)
+			if run.hard: print("Potions used: ",drinks)
 			print("%s L%d %s  %.1fs (boss %.1fs), %d kills, %d dodges, %.0f lost, %.0f HP" % [
 				hero, level, label, elapsed,
 				elapsed - boss_start if boss_start >= 0.0 else 0.0,

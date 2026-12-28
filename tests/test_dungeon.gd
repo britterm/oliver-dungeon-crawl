@@ -11,27 +11,96 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var seeds := maxi(1, int(args[0])) if not args.is_empty() else 128
 	_geometry()
-	for level in range(1, 4):
+	for level in range(1, 6):
 		var fingerprints := {}
+		var counts := {}
+		var carriers := {}
 		var total_distance := 0
 		var total_mobs := 0
 		for n in seeds:
 			current = "Floor %d, seed %d" % [level, n]
-			m.generate(n, level)
-			var before := hash([m.rooms, m.links, m.chests, m.spawns, m.tiles])
+			var hard := n % 2 == 0
+			m.generate(n, level, hard)
+			var before := _fingerprint()
 			_expect(not fingerprints.has(before), "Repeated layout")
 			fingerprints[before] = true
+			_check_halos(hard, counts)
+			_locks(carriers)
 			_audit(level)
 			total_distance += m.path(m.start, m.exit).size()
 			total_mobs += m.spawns.size()
 			if n < 8:
 				_steer()
-				m.generate(n, level)
-				_expect(before == hash([m.rooms, m.links, m.chests, m.spawns, m.tiles]))
+				m.generate(n, level, hard)
+				_expect(before == _fingerprint())
+				var baseline := hash([m.rooms, m.links, m.doors, m.chests])
+				var spawns := m.spawns.duplicate(true)
+				m.generate(n, level, not hard)
+				_expect(baseline == hash([m.rooms, m.links, m.doors, m.chests]))
+				for i in spawns.size():
+					spawns[i].halos = m.spawns[i].halos
+					_expect(spawns[i] == m.spawns[i], "Difficulty rerolled a pack")
+		if seeds >= 16:
+			_expect(counts.has(1) and counts.has(2) and counts.has(3), "Missing hard halo combinations")
+			_expect(carriers.size() >= 8, "Not enough variation in boss key holders")
 		print("Floor %d: %d distinct seeds, mean %d tiles to exit, %d enemies incl. boss" %
 			[level, seeds, total_distance / seeds, total_mobs / seeds])
 	print("Dungeon checks passed." if failures == 0 else "%d failures" % failures)
 	quit(1 if failures else 0)
+
+func _fingerprint() -> int:
+	return hash([m.rooms, m.links, m.chests, m.doors, m.reward_pos, m.spawns, m.tiles])
+
+func _check_halos(hard: bool, counts: Dictionary) -> void:
+	for entry in m.spawns:
+		var halos: Array = entry.halos
+		if entry.halo.is_empty():
+			_expect(halos.is_empty())
+			continue
+		_expect(halos[0] == entry.halo and halos.size() <= (3 if hard else 1))
+		for h in halos:
+			_expect(h in Map.Settings.HALOS and halos.count(h) == 1)
+		if hard:
+			counts[halos.size()] = true
+
+func _locks(carriers: Dictionary) -> void:
+	_expect(m.doors.size() == 3)
+	var keys := {}
+	for i in m.spawns.size():
+		var spawn := m.spawns[i]
+		if spawn.gate != -1:
+			_expect(spawn.gate in [0, 1, 2] and not keys.has(spawn.gate) and i != m.spawns.size() - 1)
+			keys[spawn.gate] = spawn.pos
+			if spawn.gate == 2:
+				carriers[i] = true
+		_expect(m.walkable(spawn.pos, 12), "Enemy caught in a lock")
+	_expect(keys.size() == 3)
+	_expect(m.walkable(m.reward_pos, 12) and not m.boss_room.has_point(m.reward_pos))
+	_expect(m.reward_pos.distance_to(m.doors[-1].pos) == 2 * Map.TILE)
+	_expect(m.path(m.start, m.exit).is_empty(), "Arena reachable before unlocking doors")
+	for i in m.doors.size():
+		var door := m.doors[i]
+		_expect(door.id == i and not door.open and door.cells.size() == 3)
+		var step: Vector2 = door.pos - door.approach
+		_expect(absf(step[door.axis]) == Map.TILE and step[1 - door.axis] == 0)
+		_expect(not m.path(m.start, keys[i]).is_empty(), "Key inaccessible")
+		_expect(not m.path(keys[i], door.approach).is_empty(), "Gate inaccessible")
+		var goal: Vector2 = keys[i + 1] if i < 2 else m.exit
+		_expect(m.path(m.start, goal).is_empty(), "Bypass around gate %d" % i)
+		if i == 2:
+			_expect(not m.path(m.start, m.reward_pos).is_empty() and m.clear(m.reward_pos, door.approach))
+		for cell in door.cells:
+			var pos := Map.center(cell)
+			_expect(m.tiles[cell] == -1 and not m.walkable(pos))
+			_expect(not m.clear(pos - step, pos + step) and not m.clear(pos + step, pos - step))
+			for direction in [step, -step]:
+				var dash := m.slide(pos - direction, direction * 5.0, 9)
+				_expect(dash.distance_to(pos - direction) < Map.TILE and m.walkable(dash, 9))
+		m.unlock(i)
+		_expect(door.open and m.clear(door.approach, door.pos + step))
+		_expect(not m.path(m.start, goal).is_empty(), "Locked path cached after unlock")
+		for cell in door.cells:
+			_expect(m.walkable(Map.center(cell), 12))
 
 func _audit(level: int) -> void:
 	var config: Dictionary = Map.Settings.FLOORS[level - 1]
@@ -75,6 +144,7 @@ func _audit(level: int) -> void:
 		_check_space(occupied, chest)
 	_check_space(occupied, m.start)
 	_check_space(occupied, m.exit)
+	_check_space(occupied, m.reward_pos)
 	_expect(m.walkable(m.start, 9) and m.walkable(m.exit, 9))
 	var path := m.path(m.start, m.exit)
 	_expect(not path.is_empty() and path[0] == m.start and path[-1] == m.exit)
