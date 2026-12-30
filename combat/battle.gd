@@ -40,6 +40,7 @@ func setup(dungeon, floor_number: int, hero: String, stats: Dictionary, hard := 
 		"armor":0.0, "max_hp":float(base.max_hp), "hp":float(base.max_hp),
 		"cooldown":0.0, "dodge_cd":0.0, "roll_dir":Vector2.ZERO, "guard":0.0,
 		"attack_cd":0.0, "parry":0.0, "parry_cd":0.0,
+		"ailment":"", "ailment_time":0.0,
 		"stamina":100.0, "rest_cd":0.0, "exhausted":false, "sprinting":false
 	})
 	player.hero = true
@@ -67,7 +68,7 @@ func setup(dungeon, floor_number: int, hero: String, stats: Dictionary, hard := 
 			hp *= Data.HALO_POWER
 		mob.merge({
 			"hp":hp, "max_hp":hp, "plan":[], "timer":0.0, "recovery":0.0,
-			"intent":0, "pattern":-1, "awake":false, "home":spawn.pos, "steer":Vector2.ZERO,
+			"intent":0, "pattern":-1, "awake":false, "alert_cd":0.0, "steer":Vector2.ZERO,
 			"steer_cd":0.0, "rest":0.30 + (_serial % 5) * 0.07
 		})
 		if is_boss:
@@ -81,14 +82,19 @@ func _actor(kind: String, pos: Vector2, radius: float, spec: Dictionary) -> Dict
 		"halo":"", "halos":[], "boss":false, "speed":float(spec.speed), "damage":float(spec.damage),
 		"aim":Vector2.RIGHT, "moving":false, "mode":0, "swing":0.0, "flash":0.0,
 		"dodge":0.0, "slow":0.0, "charge":0.0, "tint":spec.tint,
-		"hurt":0.0, "heal":0.0, "push":Vector2.ZERO
+		"element":"", "hurt":0.0, "heal":0.0, "push":Vector2.ZERO
 	}
 
 func update_stats(stats: Dictionary) -> void:
 	player.max_hp = float(stats.max_hp)
 	player.damage = float(stats.damage)
 	player.armor = float(stats.armor)
-	player.weapon = clampi(stats.get("weapon", 0), 0, 3)
+	player.weapon = clampi(stats.get("weapon", 0), 0, 12)
+	player.speed = float(Data.HEROES[player.kind].speed) + stats.get("speed_bonus", 0.0)
+	player.regen = Data.REGEN_PLAYER + stats.get("regen", 0.0)
+	player.stamina_regen = Data.STAMINA_REGEN + stats.get("stamina_regen", 0.0)
+	player.dodge_delay = Data.DODGE_COOLDOWN - stats.get("dodge", 0.0)
+	player.parry_time = Data.PARRY_TIME + stats.get("parry_time", 0.0)
 	player.hp = minf(player.hp, player.max_hp)
 
 func tick(dt: float, cmd: Dictionary) -> void:
@@ -109,6 +115,7 @@ func _step(dt: float, cmd: Dictionary, first: bool) -> void:
 		effects[i].progress += dt / effects[i].duration
 		if effects[i].progress >= 1.0:
 			effects.remove_at(i)
+	_ailment(dt)
 	_drive(dt, cmd, first)
 	_engagement()
 	Arsenal.use(self, dt, cmd)
@@ -118,11 +125,12 @@ func _step(dt: float, cmd: Dictionary, first: bool) -> void:
 		if m.boss:
 			if in_boss:
 				_near.append(m)
-		elif m.pos.distance_squared_to(player.pos) < 570.0 * 570.0 or m.awake or m.flash > 0.0 or m.hurt > 0.0:
+		elif m.pos.distance_squared_to(player.pos) <= 4.0 * Data.SIGHT * Data.SIGHT or m.awake or m.flash > 0.0 or m.hurt > 0.0:
 			_near.append(m)
 	# A knockback shot arriving on the last frame of a windup must
 	# interrupt before Brain can release the attack.
 	_advance_shots(dt)
+	Brain.alert(self, _near, dt)
 	for m in _near:
 		_recover(m, dt)
 		Brain.act(self, m, dt, _near)
@@ -133,6 +141,7 @@ func _engagement() -> void:
 	if in_boss and not engaged:
 		# No invisible attacks at the doorway, and no reset to full health.
 		boss.plan.clear()
+		boss.element = ""
 		boss.charge = 0.0
 		boss.rest = 0.42
 		boss.moving = false
@@ -165,14 +174,14 @@ func _drive(dt: float, cmd: Dictionary, first: bool) -> void:
 	var move: Vector2 = cmd.get("move", Vector2.ZERO)
 	move = move.limit_length(1.0)
 	if first and cmd.get("dodge", false) and player.dodge_cd <= 0.0 and not move.is_zero_approx():
-		player.dodge_cd = Data.DODGE_COOLDOWN
+		player.dodge_cd = player.dodge_delay
 		player.dodge = 1.0
 		player.parry = 0.0
 		player.guard = maxf(player.guard, Data.DODGE_TIME + 0.11)
 		player.roll_dir = move.normalized()
 		events.append({"type":"dodge","pos":player.pos,"kind":player.kind})
 	elif first and cmd.get("parry", false) and player.parry_cd <= 0.0 and player.dodge <= 0.0:
-		player.parry = Data.PARRY_TIME
+		player.parry = player.parry_time
 		player.parry_cd = Data.PARRY_COOLDOWN
 	if player.stamina <= 0.0:
 		player.exhausted = true
@@ -180,6 +189,8 @@ func _drive(dt: float, cmd: Dictionary, first: bool) -> void:
 		player.exhausted = false
 	player.sprinting = cmd.get("sprint", false) and not player.exhausted and not move.is_zero_approx() and player.dodge <= 0.001
 	var velocity: Vector2 = move * player.speed
+	if player.ailment == "tide":
+		velocity *= 0.78
 	if player.dodge > 0.001:
 		velocity = player.roll_dir * Data.DODGE_SPEED
 	elif player.sprinting:
@@ -191,14 +202,38 @@ func _drive(dt: float, cmd: Dictionary, first: bool) -> void:
 	player.sprinting = player.sprinting and player.moving
 	if player.sprinting:
 		player.stamina = maxf(0.0, player.stamina - Data.SPRINT_COST * dt)
-		player.rest_cd = Data.STAMINA_DELAY
+		player.rest_cd = maxf(player.rest_cd, Data.STAMINA_DELAY)
 		player.exhausted = player.stamina <= 0.0
 	else:
 		player.rest_cd = maxf(0.0, player.rest_cd - dt)
 		if player.rest_cd <= 0.0:
-			player.stamina = minf(100.0, player.stamina + Data.STAMINA_REGEN * dt)
+			player.stamina = minf(100.0, player.stamina + player.stamina_regen * dt)
 
-func hurt_player(raw_damage: float, attacker := {}) -> void:
+func _afflict(element: String) -> void:
+	# One effect can be active at a time. Repeated hits refresh it.
+	player.ailment = element
+	player.ailment_time = Data.ELEMENTS[element].time
+	if element == "star":
+		player.stamina = maxf(0.0, player.stamina - 21.0)
+		player.rest_cd = player.ailment_time
+	events.append({"type":"element", "pos":player.pos, "element":element})
+
+func _ailment(dt: float) -> void:
+	if player.ailment_time <= 0.0:
+		return
+	var before: float = player.ailment_time
+	player.ailment_time = maxf(0.0, before - dt)
+	if player.ailment_time < 0.000001:
+		player.ailment_time = 0.0
+	if player.ailment == "fire":
+		# Two brief pulses at 0.5s and 1s. Like any other damage,
+		# combine these with active healing before checking for death.
+		if ceili(before * 2.0) > ceili(player.ailment_time * 2.0):
+			player.hurt += 2.0
+	if player.ailment_time <= 0.0:
+		player.ailment = ""
+
+func hurt_player(raw_damage: float, attacker := {}, element := "") -> void:
 	if player.parry > 0.0:
 		player.parry = 0.0
 		player.guard = maxf(player.guard, Data.HURT_GRACE)
@@ -215,6 +250,8 @@ func hurt_player(raw_damage: float, attacker := {}) -> void:
 		return
 	player.hurt += maxf(1.0, raw_damage - player.armor)
 	player.guard = Data.HURT_GRACE
+	if element != "":
+		_afflict(element)
 
 func hurt_mob(m: Dictionary, amount: float, source: Vector2, push: float, slow: float) -> void:
 	if m.boss and not in_boss:
@@ -228,6 +265,7 @@ func hurt_mob(m: Dictionary, amount: float, source: Vector2, push: float, slow: 
 				away = player.aim
 			m.push += away * push
 			m.plan.clear()
+			m.element = ""
 			m.timer = 0.0
 			m.charge = 0.0
 			m.rest = maxf(m.rest, 0.23)
@@ -248,7 +286,10 @@ func _settle(dt: float) -> void:
 			if m.boss:
 				in_boss = false
 				_clear_boss_shots()
-	_apply_health(player, Data.REGEN_PLAYER * dt)
+	var healing: float = player.regen * dt
+	if player.ailment == "spore":
+		healing *= 0.25
+	_apply_health(player, healing)
 
 func _apply_health(a: Dictionary, regen: float) -> void:
 	var before: float = a.hp
@@ -268,7 +309,7 @@ func fx(style: String, pos: Vector2, radius: float, color: Color, dir := Vector2
 		owner = player
 	effects.append({
 		"type":style, "pos":pos, "radius":radius, "color":color, "dir":dir,
-		"hero":owner.hero,"kind":owner.kind,"weapon":owner.get("weapon", 0),
+		"hero":owner.hero,"kind":owner.kind,"weapon":owner.get("weapon", 0),"element":owner.element,
 		"mode":owner.mode if mode == -1 else mode,
 		"length":length, "angle":angle, "progress":0.0, "duration":duration
 	})
@@ -277,7 +318,7 @@ func launch(a: Dictionary, spec: Dictionary, dir: Vector2, damage: float, color:
 	shots.append({
 		"type":spec.style, "pos":a.pos, "dir":dir, "radius":spec.get("width", 4.0),
 		"color":color, "hero":a.hero, "boss":a.boss, "damage":damage,
-		"source":a, "kind":a.kind, "mode":a.mode, "weapon":a.get("weapon", 0),
+		"source":a, "kind":a.kind, "mode":a.mode, "weapon":a.get("weapon", 0), "element":a.element,
 		"fade":1.0, "fade_range":maxf(1.0, spec.reach * 0.25),
 		"push":spec.get("push", 0.0), "slow":spec.get("slow", 0.0),
 		"speed":spec.speed, "left":spec.reach, "splash":spec.get("splash", 0.0),
@@ -307,7 +348,7 @@ func _advance_shots(dt: float) -> void:
 						s.left = 0.0
 						break
 			elif _crosses(start, s, player):
-				hurt_player(s.damage, s.source)
+				hurt_player(s.damage, s.source, s.element)
 				s.left = 0.0
 		if s.left <= 0.0:
 			if s.splash > 0.0:

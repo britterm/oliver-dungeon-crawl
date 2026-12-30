@@ -6,6 +6,26 @@ const Data := preload("res://combat/roster.gd")
 const Arsenal := preload("res://combat/arsenal.gd")
 const Bosses := preload("res://combat/bosses.gd")
 
+# Only seeing the player sends an alert. An ally around a corner can
+# answer it but cannot pass it along until it sees the player itself.
+static func alert(sim, near: Array, dt: float) -> void:
+	for m in near:
+		if m.boss:
+			continue
+		m.alert_cd = maxf(0.0, m.alert_cd - dt)
+		if m.alert_cd > 0.0 or m.pos.distance_squared_to(sim.player.pos) > Data.SIGHT * Data.SIGHT:
+			continue
+		if not sim.map.clear(m.pos, sim.player.pos):
+			continue
+		m.alert_cd = 0.6
+		m.awake = true
+		for ally in near:
+			if ally.boss or ally.awake or m.pos.distance_squared_to(ally.pos) > Data.SIGHT * Data.SIGHT:
+				continue
+			if sim.map.clear(m.pos, ally.pos):
+				ally.awake = true
+				sim.events.append({"type":"alert", "pos":ally.pos, "kind":ally.kind})
+
 static func act(sim, m: Dictionary, dt: float, near: Array) -> void:
 	var p: Dictionary = sim.player
 	var distance: float = p.pos.distance_to(m.pos)
@@ -26,13 +46,12 @@ static func act(sim, m: Dictionary, dt: float, near: Array) -> void:
 			_publish(sim, m)
 		return
 
-	if not m.boss:
-		if distance > 405.0 or m.pos.distance_to(m.home) > 480.0:
-			m.awake = false
-		if not m.awake and distance < 258.0 and sim.map.clear(m.pos, p.pos):
-			m.awake = true
-		if not m.awake:
-			return
+	if m.swing == 0.0:
+		m.element = ""
+	# Once alerted, continue chasing along walkable paths, even after
+	# leaving the spawn room and losing direct sight.
+	if not m.boss and not m.awake:
+		return
 
 	if distance > 0.001:
 		m.aim = m.pos.direction_to(p.pos)
@@ -44,6 +63,11 @@ static func act(sim, m: Dictionary, dt: float, near: Array) -> void:
 		elif not m.boss and distance <= spec.reach and sim.map.clear(m.pos, p.pos):
 			_plan(sim, m, p, spec)
 		if not m.plan.is_empty():
+			m.element = Data.FLOOR_ELEMENTS[sim.level - 1] if m.intent % 2 == 0 else ""
+			for mark in m.plan:
+				mark.element = m.element
+				if m.element != "":
+					mark.color = Data.ELEMENTS[m.element].color
 			m.timer = m.windup
 			m.intent += 1
 			_publish(sim, m)
@@ -158,7 +182,7 @@ static func _strike(sim, m: Dictionary) -> void:
 	m.swing = 1.0
 	sim.events.append({
 		"type":"attack", "pos":m.pos, "kind":m.kind, "hero":false,
-		"alt":false, "boss":m.boss
+		"alt":false, "boss":m.boss, "element":m.element
 	})
 	var p: Dictionary = sim.player
 	var damage: float = m.damage
@@ -167,7 +191,7 @@ static func _strike(sim, m: Dictionary) -> void:
 			if mark.leap:
 				m.pos = mark.pos
 			if mark.pos.distance_to(p.pos) <= mark.radius + p.radius and sim.map.clear(mark.pos, p.pos):
-				sim.hurt_player(damage, m)
+				sim.hurt_player(damage, m, mark.element)
 			sim.fx("ring", mark.pos, mark.radius, mark.color, mark.dir, 0.0, 0.0, 0.24, m)
 		elif mark.speed > 0.0:
 			sim.launch(m, {
@@ -177,7 +201,7 @@ static func _strike(sim, m: Dictionary) -> void:
 			var end: Vector2 = mark.pos + mark.dir * mark.length
 			var point := Geometry2D.get_closest_point_to_segment(p.pos, mark.pos, end)
 			if point.distance_to(p.pos) <= mark.radius + p.radius and sim.map.clear(mark.pos, p.pos):
-				sim.hurt_player(damage, m)
+				sim.hurt_player(damage, m, mark.element)
 			sim.fx("line", mark.pos, mark.radius, mark.color, mark.dir, mark.length, 0.0, 0.24, m)
 			if mark.dash:
 				m.pos = Bosses.confine(end, sim.map.boss_room)

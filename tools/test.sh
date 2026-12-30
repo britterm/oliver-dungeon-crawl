@@ -22,6 +22,8 @@ check() {
 }
 "$engine" --headless --path . --import >output/test-import.log 2>&1 || { cat output/test-import.log; exit 1; }
 check profile
+check input
+check gear
 check combat
 check run
 check dungeon "${SEEDS:-128}"

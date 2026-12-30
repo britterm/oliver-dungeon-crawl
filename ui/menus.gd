@@ -25,8 +25,7 @@ func title():
 
 func heroes():
 	var shop:bool=game.screen=="shop"
-	var sell:bool=game.screen=="sell"
-	header("Supply shop" if sell else "Upgrades" if shop else ("Unlocks" if game.screen=="unlock" else "Choose your hero"))
+	header("Upgrades" if shop else ("Unlocks" if game.screen=="unlock" else "Choose your hero"))
 	var h:Dictionary=p.heroes[hero]
 	var spec:Dictionary=Data.HEROES[hero]
 	var stats:Dictionary=p.stats(hero)
@@ -36,11 +35,11 @@ func heroes():
 		var y:=106+int(i/4)*112
 		var unlocked:bool=p.heroes[id].open
 		var chosen:bool=hero==id
-		var hot:=lit("hero/"+id,Rect2(x,y,109,103))
+		var hot:=lit("hero/"+id,Rect2(x,y,109,103),not run)
 		var tint:Color=Data.HEROES[id].tint
 		panel(x,y,109,103,SLATE.lerp(tint,0.17 if chosen else 0.0),GOLD if chosen else (LIGHT if hot else RIM))
 		if chosen: diamond(x+11,y+11,4,GOLD)
-		game.sprites.portrait(self,id,Vector2(x+54,y+32-(2 if hot else 0)),1.75,t+i*0.55,p.heroes[id].worn.weapon)
+		game.sprites.portrait(self,id,Vector2(x+54,y+32-(2 if hot else 0)),1.75,t+i*0.55,p.heroes[id].worn.weapon,p.heroes[id].worn.armor)
 		label(id.capitalize(),x+54,y+68,23,tint)
 		if unlocked:
 			txt(Eco.CLASSES[id][2],x+54,y+87,13,FAINT,true)
@@ -52,19 +51,7 @@ func heroes():
 	label(hero.capitalize(),565,139,37,spec.tint,false)
 	txt(Eco.CLASSES[hero][1],565,170,16)
 	var keys:=["max_hp","damage","armor"]
-	if sell:
-		for n in 3:
-			var y:=214+n*62
-			var item:String=Eco.SALES.keys()[n]
-			var price:int=Eco.SALES[item]
-			Icon.icon(self,item,Vector2(573,y),1.35)
-			txt(item.capitalize()+"   x%d"%h[item],597,y-6,15,LIGHT)
-			txt("%d coins each"%price,597,y+14,14,GOLD)
-			for option in 2:
-				var count:int=1 if option==0 else 5
-				button("trade/%s/%d"%[item,count],"Sell %d"%count,750+76*option,y-14,70,33,false,h.open and h[item]>=count)
-		txt("Coins are shared by all heroes." if h.open else "Unlock this hero to trade.",729,397,15,MINT if h.open else GOLD,true)
-	elif shop:
+	if shop:
 		for n in 3:
 			var y:=215+n*57
 			var key:String=keys[n]
@@ -87,10 +74,12 @@ func heroes():
 			label(["Click","E + Click","Hold Q"][n],565,y,21,GOLD,false)
 			label(spec[field],667,y,24,LIGHT,false)
 			txt(spec[field+"_desc"],565,y+22,15,FAINT)
-	button("back","Back",39,462,142,41)
-	if shop or sell or game.screen=="unlock":
+	button("back","Portal" if run else "Back",39,462,142,41)
+	if shop or game.screen=="unlock":
 		button("exchange","Buy 1 key   /   %d coins"%Eco.KEY_COST,199,462,310,41)
-	if (shop or sell) and h.open:
+	if run:
+		button("sell","Visit shop",538,462,382,41,true)
+	elif shop and h.open:
 		button("select","Choose hero",538,462,382,41,true)
 	elif h.open:
 		button("start","Choose floor" if game.debug_mode else "Enter the dungeon",538,462,382,41,true)
@@ -98,14 +87,15 @@ func heroes():
 		button("open","Unlock for %d keys"%Eco.price(hero),538,462,382,41,true)
 
 func levels():
-	header("Choose a floor")
-	txt("Debug mode    /    All heroes available    /    Reload to reset practice",480,103,16,MINT,true)
+	header("Practice")
+	label("Explore a floor",333,103,28,MINT)
+	label("Fight a boss",672,103,28,ROSE)
 	for i in Floors.size():
 		var y:=139+60*i
 		var spec:Dictionary=Floors[i]
-		button("level/%d"%(i+1),"%d    /    %s"%[i+1,spec.name],172,y,357,45,i==0)
-		Icon.icon(self,"crown",Vector2(575,y+22),1.45)
-		label(Data.MONSTERS[spec.boss].title,603,y+22,26,LIGHT,false)
+		button("level/%d"%(i+1),"%d    /    %s"%[i+1,spec.name],151,y,357,45,i==0)
+		button("arena/%d"%(i+1),Data.MONSTERS[spec.boss].title,540,y,276,45)
+		Icon.icon(self,"crown",Vector2(575,y+22),1.1)
 	button("back","Back",172,461,160,41)
 	label(hero.capitalize()+"    /    "+("Hard" if p.prefs.hard else "Normal"),583,482,27,GOLD)
 
@@ -126,17 +116,17 @@ func settings():
 		txt(["Mute all sounds","Screen shake","Hard mode"][i],264,230+i*52,17,ROSE if i==2 else LIGHT)
 		button("toggle/"+key,"On" if p.prefs[key] else "Off",570,213+i*52,124,34,i==2 and p.prefs.hard)
 	txt("Hard mode starts on your next run.",480,381,16,GOLD,true)
-	txt("+25% monster HP, up to 3 halos, no minimap.",480,405,16,FAINT,true)
+	txt("+25% monster HP, up to 3 halos, no maps.",480,405,16,FAINT,true)
 	button("back","Back",363,443,234,42,true)
 
 func controls():
 	panel(85,40,790,462)
 	label("How to play",480,82,45)
 	var rows=[
-		["WASD / Arrows","Move"],["Shift","Hold to sprint"],["Ctrl / Space","Dodge while moving"],
+		["WASD / Arrows","Move"],["Shift","Hold to sprint"],["Ctrl / Space / X","Dodge while moving"],
 		["Mouse","Aim"],["Left click","Attack  (hold to repeat)"],["E + click","Second weapon attack"],
 		["Q","Hold and release to cast"],["F","Open, pick up or descend"],["Tab / H","Inventory / drink potion"],
-		["Right click / R","Parry just before a hit"],["M / Esc","Map / pause"]
+		["Right click / R","Parry just before a hit"],["Esc","Pause   /   No map"] if run and (run.hard or run.boss_only) else ["M / Esc","Map / pause"]
 	]
 	for i in rows.size():
 		var y:=122+i*28
@@ -160,7 +150,9 @@ func pause():
 	label("Paused",480,98,48)
 	txt("Seed  %d"%run.run_seed,480,139,16,FAINT,true)
 	button("play","Resume",348,170,264,46,true)
-	button("map","Dungeon map",348,232,264)
+	if run.hard or run.boss_only:
+		txt("Hard mode   /   No maps" if run.hard else "Boss practice",480,250,17,ROSE,true)
+	else: button("map","Dungeon map",348,232,264)
 	button("controls","How to play",348,286,264)
 	button("settings","Settings",348,340,264)
 	button("leave","End run",348,409,264)
@@ -184,14 +176,14 @@ func summary():
 			box(-3,-2,7,2+absf(sin(u))*3,[MINT,ROSE,GOLD,Color("a483f4")][i%4])
 		draw_set_transform(Vector2.ZERO)
 	panel(183,42,594,456,NIGHT,Color("b28657"))
-	label("Dungeon conquered!" if victory else "Fallen in battle",480,93,51,GOLD if victory else ROSE)
+	label(("Boss defeated!" if run.boss_only else "Dungeon conquered!") if victory else "Fallen in battle",480,93,51,GOLD if victory else ROSE)
 	var h:Dictionary=p.heroes[hero]
-	game.sprites.portrait(self,hero,Vector2(295,207),4.7,t)
+	game.sprites.portrait(self,hero,Vector2(288,207),4.3,t,h.worn.weapon,h.worn.armor)
 	label(hero.capitalize(),295,302,28)
-	var rows:=[["Bosses defeated","%d / %d"%[run.bosses,Floors.size()-run.start_floor+1]],["Monsters slain",run.kills],["Coins earned",run.earned],["Adventure time",elapsed(run.elapsed)]]
+	var rows:=[["Bosses defeated","%d / %d"%[run.bosses,1 if run.boss_only else Floors.size()-run.start_floor+1]],["Monsters slain",run.kills],["Damage taken",ceili(run.damage_taken)],["Coins earned",run.earned],["Adventure time",elapsed(run.elapsed)]]
 	for i in rows.size():
-		txt(rows[i][0],425,164+i*37,18,FAINT)
-		label(rows[i][1],680,164+i*37,27,LIGHT)
+		txt(rows[i][0],425,151+i*35,18,FAINT)
+		label(rows[i][1],680,151+i*35,27,LIGHT)
 	if game.pilot:
 		txt("Demo complete. Your own save is unchanged.",480,355,16,MINT,true)
 		button("title","Main menu",363,414,234,48,true)
@@ -202,3 +194,37 @@ func summary():
 	button("title","Main menu",221,414,246,48)
 	button("start","Play again",493,414,246,48,true)
 	wallet()
+
+func floor_report():
+	var f:Dictionary=run.floor_stats
+	var h:Dictionary=p.heroes[hero]
+	panel(108,37,744,466,NIGHT,Color("b68d5c"))
+	for i in 2:
+		diamond(206+548*i,84,7,GOLD)
+		box(164+548*i,83,34,2,Color("86524a"))
+		box(214+548*i,83,34,2,Color("86524a"))
+	label("Boss practice" if run.boss_only else "Floor %d complete!"%run.level,480,83,44,GOLD)
+	label(Floors[run.level-1].name+"   /   "+run.boss_name(),480,126,26,LIGHT)
+	# Let the hero stand in a small version of the return gate.
+	var at:=Vector2(262,240)
+	for i in 3:
+		var turn:=t*(1.3+i*0.43)+i*2.0
+		draw_arc(at,72+i*5,turn,turn+4.6,56,Color(MINT,0.30+i*0.18),3)
+		diamond(at.x+cos(turn)*(72+i*5),at.y+sin(turn)*(72+i*5),5,LIGHT)
+	game.sprites.portrait(self,hero,at,3.2,t,h.worn.weapon,h.worn.armor)
+	label(hero.capitalize(),262,345,26,Data.HEROES[hero].tint)
+	var fields:=[["Monsters slain",f.kills],["Damage taken",ceili(f.damage)],["Parries",f.parries],
+		["Chests opened",f.chests],["Coins collected",f.coins],["Boss time",elapsed(f.boss_time)],["Floor time",elapsed(run.clock)]]
+	for i in fields.size():
+		var y:=172+i*30
+		txt(fields[i][0],415,y,17,FAINT)
+		label(fields[i][1],706,y,24,LIGHT)
+	if game.pilot:
+		txt("Demo     /     Continuing through the portal",480,438,17,MINT,true)
+		return
+	var advance:="Finish practice" if run.boss_only else "Finish crawl" if run.level==Floors.size() else "Enter floor %d"%(run.level+1)
+	txt("Shop and train here, or return to the arena to collect loot.",480,395,16,FAINT,true)
+	button("proceed",advance,614,428,205,42,true)
+	button("back","Return to room",140,428,178,42)
+	button("sell","Shop",332,428,116,42)
+	button("shop","Upgrades",463,428,136,42)

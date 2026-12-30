@@ -1,10 +1,13 @@
 extends RefCounted
 ## Form 0 is the hero's own kit. Forms 1 and 2 change one move.
 ## Form 3 is found in the full-clear chest and also transforms Q.
+## Forms 4–12 are rolled from themed weapon families, with a name per class.
 ## Patches use the same pixel and power units as the base roster.
 
 const Data := preload("res://combat/roster.gd")
-const TINTS := [Color.WHITE, Color("73ecff"), Color("ff82ad"), Color("ffe06b")]
+const TINTS := [Color.WHITE, Color("73ecff"), Color("ff82ad"), Color("ffe06b"),
+	Color("6dffba"), Color("a890ff"), Color("ff685e"), Color("50bcff"),
+	Color("9be550"), Color("ffb263"), Color("ff85eb"), Color("cfe5ff"), Color("807bff")]
 
 const ITEMS := {
 	"knight":[
@@ -117,13 +120,62 @@ const ITEMS := {
 	]
 }
 
+const FAMILY_NAMES = {
+	"knight": ["Windcutter","Star Brand","Hot Iron","Tidebreaker","Briar Blade","Bell Guard","Prism Edge","Pale Saber","Black Knight"],
+	"archer": ["Wingtip","Orion","Firefly","Wavecrest","Thorn String","Copper Hawk","Shardshot","Moonbow","Nightjar"],
+	"mage": ["Gust","Cosmos","Kindling","River Rune","Willow Rod","Brass Wand","Crystal Key","Luna","Void Star"],
+	"berserker": ["Windmill","Meteor","Firewood","Sea Wolf","Oak Splitter","Gong","Glass Axe","Silver Fang","Void Cleaver"],
+	"druid": ["Dandelion","Stardust","Firethorn","Dewdrop","Bramble","Bellflower","Glass Lily","Moonflower","Black Orchid"],
+	"tempest": ["Jetstream","Star Lance","Sun Flare","Trident","Thorn Pike","Church Spire","Quartz Spear","Crescent Pike","Skybreaker"],
+	"rogue": ["Swiftwing","Star Shank","Matchstick","Sea Needle","Barbed Fang","Bell Tinker","Diamond Tip","Silver Sliver","Blackout"],
+	"bard": ["Wind Song","Starlight","Bonfire","High Note","Rosewood","Brass Band","Crystal Duet","Nocturne","Night Opera"],
+	"paladin": ["Gale Hammer","Star Fall","Forge Heart","Floodgate","Iron Root","Bell Clapper","Prism Hammer","Moonstone","Black Belfry"],
+	"frost": ["Flurry","Star Flake","Cold Fire","Snowmelt","Fir Branch","Sleigh Bell","Ice Prism","Snow Moon","Midnight Sun"],
+	"alchemist": ["Mint Fizz","Nebula","Firewater","Soda Pop","Burr Brew","Copper Still","Gem Juice","Lunar Elixir","Violet Storm"],
+	"reaper": ["Wind Scythe","Soul Nova","Hellfire","Ghost Wave","Hooked Vine","Death Knell","Glass Reaper","Pale Harvest","Night Terror"]
+}
+
+const FAMILY_DESC = [
+	"Primary attack recovers 15% sooner.",
+	"Second attack pulses around you.",
+	"Primary attack also fires an ember.",
+	"Second attack slows foes for 1.5s.",
+	"Second attack pulls enemies inward.",
+	"Primary attack briefly guards you.",
+	"Second attack casts twin crystal bolts.",
+	"Second attack adds 9 stamina, +10% power.",
+	"Primary attack adds a lightning arc."
+]
+
+static func label(hero:String, form:int) -> String:
+	return ITEMS[hero][form-1].name if form<=3 else FAMILY_NAMES[hero][form-4]
+
+static func describe(hero:String, form:int) -> String:
+	return ITEMS[hero][form-1].desc if form<=3 else FAMILY_DESC[form-4]
+
 static func move_for(hero: String, form: int, mode: int) -> Dictionary:
 	var base: Dictionary = Data.HEROES[hero].moves[mode]
 	if form == 0:
 		return base
-	var item: Dictionary = ITEMS[hero][form - 1]
 	var spec := base.duplicate()
-	if item.has(mode):
-		spec.merge(item[mode], true)
+	if form <= 3:
+		var item: Dictionary = ITEMS[hero][form - 1]
+		if item.has(mode):
+			spec.merge(item[mode], true)
+	elif mode == 0:
+		match form:
+			4: spec.delay *= 0.85
+			6: spec.echo = {"style":"orb","power":0.23,"reach":126,"speed":340,"splash":22}
+			9: spec.guard = 0.075
+			12: spec.echo = {"style":"chain","power":0.24,"reach":114,"width":16,"count":2,"hop":85}
+	elif mode == 1:
+		match form:
+			5: spec.echo = {"style":"burst","reach":71,"power":0.42}
+			7: spec.slow = 1.5
+			8: spec.push = -86.0 if hero=="reaper" else -26.0
+			10: spec.echo = {"style":"orb","power":0.29,"reach":151,"speed":380,"count":2,"fan":12}
+			11:
+				spec.power *= 1.1
+				spec.stamina = 9
 	spec.tint = TINTS[form]
 	return spec

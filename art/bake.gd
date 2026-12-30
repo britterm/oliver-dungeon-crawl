@@ -1,5 +1,5 @@
 extends SceneTree
-## The ink workshop. Run godot --headless --script art/bake.gd to repaint cast.png.
+## The ink workshop. Run godot --headless --script art/bake.gd to repaint cast.png and goods.png.
 ## All pixels originate here. Positions are relative to each creature's heart.
 
 const A = preload("res://art/layout.gd")
@@ -64,6 +64,9 @@ func _initialize() -> void:
 	var err := book.save_png("res://art/cast.png")
 	if err:
 		push_error("Cannot write cast.png")
+	else:
+		err = goods()
+		if err: push_error("Cannot write goods.png")
 	quit(err)
 
 func outline() -> void:
@@ -339,7 +342,7 @@ func face(x:int,y:int,hair:String,shine:String) -> void:
 	b(hair,x+1,y-6,4)
 	b("U",x+2,y-2)
 
-func weapon(kind:String) -> void:
+func weapon(kind:String,held:=true) -> void:
 	if kind not in ["bow","dagger","lute","flask"]:
 		b("D",-5,-1,18,3)
 		b("o",-5,-1,18)
@@ -408,8 +411,11 @@ func weapon(kind:String) -> void:
 			b("m",-8,0,18)
 			b("0",-8,1,18)
 			stamp(6,-6,["......yl","......yl3","....22yyy4","...2300lY24","..3w401n024","..2w401N0134","ly220nNnM134","..1200mM0124","....12yY1124","...m..001124","......m.0124","........0134","........014","........134","........14",".......14",".......4"])
-	if f>0:
+	if f>=A.METALS:
+		enchant(kind)
+	elif f>0:
 		forge(kind)
+	if not held: return
 	# Mitten over hilt.
 	stamp(-1,-2,["#DD#","Dssu#","DuuD#","DudD#",".DD#"])
 
@@ -1387,3 +1393,328 @@ func eclipse() -> void:
 	oval("M",x+1,y-27,6,6)
 	gleam(x+1,y-28,"Q")
 	gem(x,y+8,"PqQw")
+
+# Equipment workshop. The same hilt designs are used in the hand poses
+# and in the inventory, where the weapon is on display without the hand.
+const Threads := [Color("a5aed1"),Color("8fd562"),Color("ac7bff"),Color("f68856"),
+	Color("57e7ab"),Color("5ed9ff"),Color("a677e3"),Color("ff87b2"),
+	Color("ffe475"),Color("a0eaff"),Color("9dde65"),Color("8884ce")]
+const Enamel := "!@$%&*+="
+
+func goods() -> int:
+	var page := Image.create_empty(A.GOODS.x,A.GOODS.y,false,Image.FORMAT_RGBA8)
+	var metals:Array = preload("res://combat/relics.gd").TINTS
+	assert(metals.size()==A.FORMS)
+	for i in A.HEROES.size():
+		var id:String = A.HEROES[i]
+		var tool:String = A.TOOLS[i]
+		for form in A.FORMS:
+			f=form
+			dye(Threads[i] if form==0 else metals[form])
+			for held in [false,true]:
+				if held and form<A.METALS: continue
+				cell=Image.create_empty(48,40,false,Image.FORMAT_RGBA8)
+				origin=A.pivot(tool)
+				weapon(tool,held)
+				checked_outline()
+				if held:
+					page.blit_rect(cell,Rect2i(0,0,48,40),A.hand(id,form).position)
+				else:
+					var icon:=display_weapon(tool)
+					page.blit_rect(icon,Rect2i(0,0,A.ITEM,A.ITEM),A.item(id,"weapon",form).position)
+			cell=Image.create_empty(A.ITEM,A.ITEM,false,Image.FORMAT_RGBA8)
+			origin=Vector2i(A.ITEM/2,A.ITEM/2)
+			coat(id)
+			checked_outline()
+			page.blit_rect(cell,Rect2i(0,0,A.ITEM,A.ITEM),A.item(id,"armor",form).position)
+	for supply in A.SUPPLIES:
+		cell=Image.create_empty(A.ITEM,A.ITEM,false,Image.FORMAT_RGBA8)
+		origin=Vector2i(A.ITEM/2,A.ITEM/2)
+		sundry(supply)
+		checked_outline()
+		page.blit_rect(cell,Rect2i(0,0,A.ITEM,A.ITEM),A.item("",supply,0).position)
+	return page.save_png("res://art/goods.png")
+
+func checked_outline() -> void:
+	assert(Rect2i(Vector2i.ONE,cell.get_size()-Vector2i(2,2)).encloses(cell.get_used_rect()))
+	outline()
+
+func dye(tone:Color) -> void:
+	# Shift shadows toward indigo and highlights toward cream. The result
+	# preserves value contrast even on the brightest gold and moon gear.
+	var shadow := tone.darkened(0.4).lerp(Color("36134b"),0.37)
+	var shine := tone.lightened(0.32)
+	var shades := [Color("231736"),shadow.darkened(0.24),shadow,shadow.lerp(tone,0.53),
+		tone,shine,shine.lerp(Color("fffbe3"),0.6),Color("fffdf4")]
+	for i in shades.size(): palette[Enamel[i]]=shades[i]
+
+func display_weapon(tool:String) -> Image:
+	var atlas := Image.create_empty(A.ITEM,A.ITEM,false,Image.FORMAT_RGBA8)
+	var angle := -PI/4.0
+	if tool=="flask": angle=0.0
+	if tool=="bow": angle=-PI/5.0
+	var bounds := Rect2(cell.get_used_rect())
+	var center := bounds.get_center()
+	# Measure the rotated silhouette and center its visible pixels.
+	var spin := Transform2D(angle,Vector2.ZERO)
+	var extent := Rect2(Vector2.ZERO,Vector2.ZERO)
+	for y in cell.get_height():
+		for x in cell.get_width():
+			if cell.get_pixel(x,y).a==0: continue
+			extent=extent.expand(spin*(Vector2(x+0.5,y+0.5)-center))
+	var zoom := 26./maxf(extent.size.x,extent.size.y)
+	var middle := Vector2.ONE*A.ITEM*0.5
+	var inverse := spin.inverse()
+	for y in A.ITEM:
+		for x in A.ITEM:
+			var v := (Vector2(x+0.5,y+0.5)-middle)/zoom
+			var point := Vector2i((center+inverse*(extent.get_center()+v)).floor())
+			if bounds.has_point(point):
+				atlas.set_pixel(x,y,cell.get_pixelv(point))
+	return atlas
+
+func enchant(tool:String) -> void:
+	for y in cell.get_height():
+		for x in cell.get_width():
+			var pixel := cell.get_pixel(x,y)
+			if pixel.a==0: continue
+			var index := clampi(roundi(pixel.get_luminance()*7.),0,7)
+			cell.set_pixel(x,y,palette[Enamel[index]])
+	var i := A.TOOLS.find(tool)
+	var pin:int = [5,3,12,11,12,10,3,5,12,12,5,12][i]
+	var width:int = [3,4,3,7,4,2,2,4,7,4,4,3][i]
+	for s in [-1,1]:
+		var y:int = s*width
+		match f:
+			4: # Wind swept feathers
+				for j in 3:
+					b("%",pin-j*2-1,y+s*j,4)
+					b("*",pin-j*2-2,y+s*j,3)
+				b("=",pin-7,y+s*2,2)
+			5: # Star pin
+				gleam(pin,y+s*2,"+")
+				b("=",pin,y+s*2)
+				b("%",pin-1,y,3)
+			6: # Climbing fire
+				for j in 5:
+					var x:int=pin-3+j
+					b("r",x,y+s*(j%3),2)
+					b("y",x,y+s*(j%3-1))
+				b("f",pin+1,y+s*4)
+				b("L",pin,y)
+			7: # Scalloped wave tips
+				for j in 6:
+					b("$",pin-j,y+s*(j/2),2)
+					b("&",pin-j,y+s*(j/2+1))
+				gleam(pin-4,y+s,"+")
+			8: # Paired leaves
+				stamp(pin-2,y-2,["....&","..&*%","%&%$.","$$..."],s)
+				b("h",pin-4,y)
+			9: # Copper bell
+				b("Y",pin-2,y,5)
+				b("y",pin-1,y+s,3)
+				b("O",pin,y+2*s)
+				gleam(pin-1,y,"L")
+			10: # Faceted crystal
+				for j in 4:
+					b("P",pin+j,y+s*j,2)
+					b("*",pin+j,y+s*(j+1))
+				b("=",pin+1,y+2*s)
+			11: # Lunar blades
+				b("2",pin-2,y,3)
+				b("4",pin-4,y+s,4)
+				b("i",pin-5,y+2*s,3)
+				b("w",pin-6,y+2*s,2)
+			12: # Night bat wings
+				b("$",pin-1,y,3)
+				for j in 5:
+					b("%",pin-j,y+s*(j/2+1),2)
+					b("&",pin-j,y+s*(j/2+2))
+					if j%2==0: b("@",pin-j,y+s*(j/2))
+	stamp(pin-2,-2,["..Y",".yly","ylLly",".yyY","..Y"])
+	gleam(pin,0,"*")
+	b("=",pin,0)
+
+func coat(id:String) -> void:
+	# The outside contour belongs to the hero. Metalwork, enamel,
+	# shoulder fins and the embroidered chest seal belong to the find.
+	var heavy:=id in ["knight","paladin","tempest","berserker"]
+	var long:=id in ["mage","frost","druid","reaper","alchemist"]
+	var half:=8 if heavy else 7
+	b("!",-half,-9,half*2+1,14)
+	b("$",-half+1,-9,half*2-1,13)
+	for s in [-1,1]:
+		stamp(s*5,-10,["&&&%", "*&%$@", "%&%$@"],s)
+		for row in 9:
+			var edge:=half-1-row/5
+			b("%",s*edge,-6+row)
+			b("&" if s==-1 else "%",s*(edge-1),-6+row)
+		if heavy:
+			stamp(s*7,-9,[".*++&","*&&&%%","&&%%$$@","%%%%$$@","$$@@@!","yllYY","$%@$","!@$$"],s)
+			stamp(s*3,-6,["=*&","*&%","&%%","%$%","$$$","%%$","$%&","&&&","%%$","$@@"],s)
+		else:
+			stamp(s*6,-9,[".&&%","&&%%$","*%$$$@","&%$@@@","&%$$@@","%%$@@!","%$@@@!","%%$$@@","&%%$$@","yllyY"],s)
+		if long:
+			for j in 8:
+				var width:=6+j/3
+				b("!",-width,3+j,width*2+1)
+				b("$",-width+1,3+j,width*2-1)
+			for j in 7:
+				var x:int=s*(4+j/3)
+				b("&",x,3+j)
+			b("y",-7,10,15)
+			b("Y",-6,11,13)
+		else:
+			stamp(s*1,4,["%%&%$@","&%&%$@","$$%%$@","!@$%@","..@$"],s)
+	b("D",-6,3,13,3)
+	b("o",-5,3,11)
+	b("Y",-2,3,5,3)
+	b("l",-2,3,5)
+	b("y",-2,4,4,2)
+	b("L",-2,4,1,2)
+	b("D",-1,4,3)
+	# Neck seam and overlapping lapels.
+	stamp(-4,-10,["%$@!!!@$%", "&%$!!!$%&", "*&%@@@%&*", "$*&%$%&*$", "@$*&%&*$@", "!@$*&*$@!"])
+	match id:
+		"knight":
+			for s in [-1,1]:
+				stamp(8*s,-9,["yLLy","lyYY"],s)
+				stamp(7*s,0,["$%y","%&y","@$$"],s)
+		"archer":
+			stamp(-6,-13,["...%&&&%%", "..%&**&&&%","..&%$$%%$$@","@%%$!!!!!$$@","&%$@@@@@@@$%&","%$$@$%%&%%$%%","@$$@%%&**&%$@","!@@$&&&&%$@@!"])
+			stamp(-11,-11,["H","eh","ghH","XheE","..ghE","...gh"])
+			for j in 9: b("d",4-j,-6+j)
+		"mage":
+			for s in [-1,1]:
+				stamp(2*s,-12,["...&&&","..&&*%","..%&%$","..&%$@",".&%$@","y%$@"],s)
+				gleam(4*s,8,"L")
+			b("Y",0,6,1,4)
+		"berserker":
+			for s in [-1,1]:
+				stamp(3*s,-12,["...w..S", "..wSwwSs.",".wSSSSsSsw","SwwSSssSssu","sSSssusssuu","usssuuuUuUU","UuU.U..D.D."],s)
+				stamp(s*4,4,[".YyY","....D","DdD..","oDddD","dDd.D","..D"],s)
+		"druid":
+			for s in [-1,1]:
+				stamp(s*4,-11,[".......H",".....HHe","..eeHheg",".eHhehg","Xhhghg","ggXg...","Gg.."],s)
+				stamp(s*2,7,["xegheg","hHhehH",".ghhG.","..gG.."],s)
+			gleam(-7,-7,"L")
+		"tempest":
+			for s in [-1,1]:
+				stamp(7*s,-13,["......i",".....iC","...iiCA","..iaat",".Caatt.","ityllY","aYlyYY","tYG.G"],s)
+				stamp(s,5,["CCttt","taaTt","ttTT","..T"],s)
+		"rogue":
+			stamp(-7,-12,["....%%&&&&%%%","..$$&&&&&%%$@","%%&***&&%$@@!","$%&&&%%%$@@@!","!@@$$$$@@@!!","..!!!!!!"])
+			for j in 9:
+				b("D",4-j,-6+j,3)
+				b("U" if j%2==0 else "d",4-j,-6+j)
+			stamp(-11,1,[".YyyY","YlyyyD","dyDDdD","ddDDDD",".DDD."])
+		"bard":
+			for s in [-1,1]:
+				stamp(1*s,-11,[".....ww","...wwSSw","wwwwwSSS","SSSSsSu","ssuus",".Uu"],s)
+				b("l",s*4,6)
+			stamp(6,-7,[".lly",".yy","..l","..Y","..l","..l",".yy","yly"])
+		"paladin":
+			for s in [-1,1]:
+				stamp(s*7,-13,["......w",".....ww","...ww4w","..ww443",".ww44w.","w4413..","Yyyw...","ylly"],s)
+				b("l",7*s,-3,1,6)
+			stamp(-3,5,["yyyyyyy","YyLLlyY","YyylyyY",".YylyY.","..YlY..","...Y..."])
+		"frost":
+			for s in [-1,1]:
+				stamp(s*2,-12,["...i....w","...wi..iC","..iwC.iiC","..iwiCiCb","iwiwiiiC.","CiCwCCC..","..CCC..."],s)
+				stamp(s,7,["iCiiiiCC","iwCiwCii","CCiCCiCC","..C..iC.",".....C.."],s)
+		"alchemist":
+			b("S",-4,-5,9,13)
+			b("u",-4,6,9,3)
+			b("U",-5,9,11)
+			b("D",-7,1,15,3)
+			b("d",-7,1,15)
+			for i in 3:
+				var x := -5+4*i
+				stamp(x,0,[".yd.",".i3.","iww3","4443","3332",".22."])
+				b(["r","h","c"][i],x,3,4,2)
+				b("i",x+1,3)
+		"reaper":
+			for s in [-1,1]:
+				for j in 3:
+					var top:int=8+j%2
+					stamp(s*(j*3+1),top,["@$%","!@$","..$","..%"],s)
+				stamp(6*s,-11,["....aa","...aA.","..aa..",".aa..",".t...","t...."],s)
+				stamp(s*3,-5,["...1",".14",".4","1"],s)
+	# A large gold winged collar marks relic gear at a glance.
+	if f==3:
+		for s in [-1,1]:
+			stamp(s*5,-12,["........L",".......Ll",".....Lll.", "...LlllyL","..LlyyLly",".LlyLlyY","yLlyYY..","yyY....."],s)
+			gleam(9*s,-9)
+	badge()
+
+func badge() -> void:
+	match f:
+		0: stamp(-2,-4,[".yyy","YyLyy","dylyY",".YYY"])
+		1: stamp(-3,-5,["...+...","*..+..*",".*+w+*.","..=w=..",".*+w+*.","*..+..*","...+..."])
+		2: stamp(-3,-5,[".**.**.","*=***=&","***w**&",".**&&%.","..&&%..","...%..."])
+		3: stamp(-4,-6,["....L","...LlL","..LlAll",".LlaCalL","LlaCwCalL",".ylaCaly","..Ylaly","...Yly","....Y"])
+		4: stamp(-3,-4,["....**.","*==**.*","...***.","******.","...%**."])
+		5: stamp(-3,-5,["...*...","...*...","&**=**&",".*===*.","..&*&..",".&...&."])
+		6: stamp(-3,-6,["...y...","...ly..","..yll.y",".yllyyy","ylLLylY","YlLLlyY",".YylyY."])
+		7: stamp(-3,-4,["..=**..",".*%....","*%..=**","*%.*%..",".**%..*","...***."])
+		8: stamp(-3,-4,["....***","..**==&",".**==&.","&*==%..","&==%...","=%....."])
+		9: stamp(-3,-5,["...L...","..Lll..",".Lylyy.",".lyyYY.",".lyyYY.","Lllllly","...l..."])
+		10: stamp(-3,-5,["...=...","..*=&..",".*==&%.","*===&%$",".*=&&%.","..*&%..","...&..."])
+		11: stamp(-3,-5,["..***..",".**....","**.....","**.....","**....*",".****&.","..***.."])
+		12: stamp(-3,-5,["*.....*","&*...*&","%**.**%","%&*=*&%","..&*&..","...%..."])
+
+func sundry(slot:String) -> void:
+	match slot:
+		"potion":
+			oval("2",0,3,9,9)
+			oval("i",0,2,8,8)
+			oval("C",0,3,8,7)
+			b("4",-4,-8,9,6)
+			b("w",-3,-8,2,6)
+			b("3",3,-8,2,6)
+			b("T",-6,-10,13,3)
+			b("i",-6,-10,13,2)
+			b("d",-4,-13,9,4)
+			b("O",-4,-13,8,2)
+			b("o",-2,-11,4,2)
+			b("y",-4,-5,9,2)
+			oval("R",0,4,7,6)
+			oval("r",-1,3,6,6)
+			oval("f",0,0,7,2)
+			b("p",-4,-1,8)
+			stamp(-3,1,["..SS..","..SS..","SSwwSS","SSwwSS","..SS..","..SS.."])
+			gleam(-6,-1)
+			b("p",5,4)
+		"whetstone":
+			for i in 9:
+				b("1",i-12,4-i,17,8)
+				b("2",i-12,4-i,16,6)
+				b("4",i-12,4-i,15,3)
+			for i in 10:
+				b("3",i-12,4-i,14)
+				b("i",i-12,3-i,13)
+				b("A",i-12,2-i,12)
+				b("4",i-12,1-i,11)
+				b("w",i-12,1-i,2)
+			b("t",-9,6,9,3)
+			b("a",-8,6,7)
+			for j in 3:
+				b("1",3+j*2,5-j*2,2,3)
+			gleam(-9,1)
+			gleam(6,-8,"a")
+			gleam(9,-11)
+		"rivet":
+			b("1",-5,-5,11,15)
+			b("2",-4,-5,8,15)
+			b("4",-3,-5,3,15)
+			for i in 3:
+				b("0",-5,2+i*3,11)
+				b("3",-4,1+i*3,7)
+			oval("Y",0,-4,10,6)
+			oval("o",0,-6,10,5)
+			oval("l",0,-7,9,5)
+			oval("y",1,-7,8,4)
+			stamp(-5,-10,["..OyyyyyO", ".OyyyyyyY", "OyyYYYLYYY","YyylyYyyyY","YyyyLYYYyY",".YyyyyyyY","..YyyyyY"])
+			gleam(-6,-8)
+			gleam(9,3,"h")
+			gleam(11,-1,"a")

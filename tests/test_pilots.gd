@@ -40,7 +40,8 @@ func _init() -> void:
 			var command := {}
 			var p: Dictionary = sim.player
 			while elapsed < 660.0 and run.result.is_empty() and run.level == level:
-				if run.hard and p.hp<0.45*p.max_hp and profile.drink(hero,p)>0: drinks += 1
+				var can_drink:=not reckless and (run.hard or args.has("unlocked") or args.has("native-step"))
+				if can_drink and p.hp<0.45*p.max_hp and profile.drink(hero,p)>0: drinks += 1
 				command = pilot.command(sim)
 				run.tick(dt, command)
 				elapsed += dt
@@ -53,14 +54,14 @@ func _init() -> void:
 			var advanced: bool = run.level == level + 1 if level < Run.FLOORS.size() else run.result == "victory"
 			var ok: bool = map.doors.all(func(d):return d.open) and advanced and p.hp > 0.0 and sim.boss.hp <= 0.0 and profile.keys == level
 			ok = ok and run.bosses == level and stats == profile.stats(hero)
-			if args.has("explore"): ok = ok and sim.enemies.is_empty() and profile.heroes[hero].gear.weapon[3]>=0
+			if args.has("explore"): ok = ok and sim.enemies.is_empty() and profile.heroes[hero].gear.weapon[3]>=0 and profile.heroes[hero].gear.armor[3]>=0
 			var label := "pass" if ok else "FAIL"
 			if reckless and run.result == "defeat":
 				label = "expected defeat"
 			elif not ok:
 				failures += 1
 				print("Failed at ",p.pos," next ",pilot.destination," command ",command," boss hp ",sim.boss.hp)
-			if run.hard: print("Potions used: ",drinks)
+			if drinks: print("Potions used: ",drinks)
 			print("%s L%d %s  %.1fs (boss %.1fs), %d kills, %d dodges, %.0f lost, %.0f HP" % [
 				hero, level, label, elapsed,
 				elapsed - boss_start if boss_start >= 0.0 else 0.0,

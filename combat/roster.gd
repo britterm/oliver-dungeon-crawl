@@ -4,7 +4,7 @@ extends RefCounted
 
 const HEROES := {
 	"knight": {
-		"max_hp":135, "armor":4, "damage":20, "speed":90, "tint":Color("ffde69"),
+		"max_hp":117, "armor":4, "damage":20, "speed":90, "tint":Color("ffde69"),
 		"primary":"Crescent", "primary_desc":"Cut a wide arc in front of you.",
 		"secondary":"Lance Step", "secondary_desc":"Lunge through a line of foes.",
 		"special":"Sunwheel", "special_desc":"Blast foes away on all sides.",
@@ -15,7 +15,7 @@ const HEROES := {
 		]
 	},
 	"archer": {
-		"max_hp":100, "armor":2, "damage":16, "speed":103, "tint":Color("a3f97f"),
+		"max_hp":87, "armor":2, "damage":16, "speed":103, "tint":Color("a3f97f"),
 		"primary":"Quickshot", "primary_desc":"Loose a swift, fading arrow.",
 		"secondary":"Split Shot", "secondary_desc":"Fire three arrows in a fan.",
 		"special":"Starfall", "special_desc":"Fling a fan of piercing arrows.",
@@ -26,7 +26,7 @@ const HEROES := {
 		]
 	},
 	"mage": {
-		"max_hp":88, "armor":1, "damage":24, "speed":95, "tint":Color("bc9bff"),
+		"max_hp":76, "armor":1, "damage":24, "speed":95, "tint":Color("bc9bff"),
 		"primary":"Spark", "primary_desc":"Throw an orb that bursts on hit.",
 		"secondary":"Ice Lance", "secondary_desc":"Pierce and slow foes in a line.",
 		"special":"Starfire", "special_desc":"Sweep a wide beam of light.",
@@ -37,7 +37,7 @@ const HEROES := {
 		]
 	},
 	"berserker": {
-		"max_hp":158, "armor":4, "damage":34, "speed":78, "tint":Color("ff984d"),
+		"max_hp":137, "armor":4, "damage":34, "speed":78, "tint":Color("ff984d"),
 		"primary":"Half Moon", "primary_desc":"Sweep your axe in a huge arc.",
 		"secondary":"Fault Line", "secondary_desc":"Slam the ground ahead of you.",
 		"special":"Blood Moon", "special_desc":"Spin and siphon health on hit.",
@@ -48,7 +48,7 @@ const HEROES := {
 		]
 	},
 	"druid": {
-		"max_hp":120, "armor":3, "damage":22, "speed":95, "tint":Color("56f4ac"),
+		"max_hp":104, "armor":3, "damage":22, "speed":95, "tint":Color("56f4ac"),
 		"primary":"Briar", "primary_desc":"Shoot a piercing thorn.",
 		"secondary":"Root Snare", "secondary_desc":"Burst and slow foes up ahead.",
 		"special":"Rebloom", "special_desc":"Heal and blast away nearby foes.",
@@ -59,7 +59,7 @@ const HEROES := {
 		]
 	},
 	"tempest": {
-		"max_hp":125, "armor":4, "damage":24, "speed":105, "tint":Color("70ddff"),
+		"max_hp":109, "armor":4, "damage":24, "speed":105, "tint":Color("70ddff"),
 		"primary":"Skewer", "primary_desc":"Thrust your spear straight ahead.",
 		"secondary":"Stormcall", "secondary_desc":"Chain lightning between foes.",
 		"special":"Thunderstep", "special_desc":"Dash through foes with a bolt.",
@@ -70,7 +70,7 @@ const HEROES := {
 		]
 	},
 	"rogue": {
-		"max_hp":103, "armor":2, "damage":14, "speed":112, "tint":Color("f577aa"),
+		"max_hp":90, "armor":2, "damage":14, "speed":112, "tint":Color("f577aa"),
 		"primary":"Shiv", "primary_desc":"Strike fast at close range.",
 		"secondary":"Pinwheel", "secondary_desc":"Toss three knives in a tight fan.",
 		"special":"Shadow Waltz", "special_desc":"Dash and spin a ring of knives.",
@@ -82,7 +82,7 @@ const HEROES := {
 		]
 	},
 	"bard": {
-		"max_hp":108, "armor":2, "damage":19, "speed":100, "tint":Color("ffc270"),
+		"max_hp":94, "armor":2, "damage":19, "speed":100, "tint":Color("ffc270"),
 		"primary":"Refrain", "primary_desc":"Bounce a note between two foes.",
 		"secondary":"Bass Drop", "secondary_desc":"Blast foes back in a sound wave.",
 		"special":"Encore", "special_desc":"Play a chord and restore stamina.",
@@ -93,7 +93,7 @@ const HEROES := {
 		]
 	},
 	"paladin": {
-		"max_hp":150, "armor":5, "damage":30, "speed":80, "tint":Color("fff2a5"),
+		"max_hp":130, "armor":5, "damage":30, "speed":80, "tint":Color("fff2a5"),
 		"primary":"Bell Ringer", "primary_desc":"Crush a circle with your hammer.",
 		"secondary":"Bulwark", "secondary_desc":"Rush forward behind a shield.",
 		"special":"Sanctuary", "special_desc":"Smite, heal and ward off harm.",
@@ -104,7 +104,7 @@ const HEROES := {
 		]
 	},
 	"frost": {
-		"max_hp":98, "armor":2, "damage":21, "speed":96, "tint":Color("86eaff"),
+		"max_hp":85, "armor":2, "damage":21, "speed":96, "tint":Color("86eaff"),
 		"primary":"Icicle", "primary_desc":"Shoot a shard that slows its foe.",
 		"secondary":"Ice Floes", "secondary_desc":"Fan out five piercing shards.",
 		"special":"Whiteout", "special_desc":"Freeze a wide swath with hail.",
@@ -115,7 +115,7 @@ const HEROES := {
 		]
 	},
 	"alchemist": {
-		"max_hp":115, "armor":2, "damage":26, "speed":91, "tint":Color("a5fa73"),
+		"max_hp":100, "armor":2, "damage":26, "speed":91, "tint":Color("a5fa73"),
 		"primary":"Fizz Bomb", "primary_desc":"Throw a flask of bubbling acid.",
 		"secondary":"Taffy Trap", "secondary_desc":"Splash foes with sticky syrup.",
 		"special":"Fireworks", "special_desc":"Set off five bursting rockets.",
@@ -126,7 +126,7 @@ const HEROES := {
 		]
 	},
 	"reaper": {
-		"max_hp":124, "armor":3, "damage":25, "speed":92, "tint":Color("c19afa"),
+		"max_hp":108, "armor":3, "damage":25, "speed":92, "tint":Color("c19afa"),
 		"primary":"Harvest", "primary_desc":"Reap a little life with each cut.",
 		"secondary":"Soul Hook", "secondary_desc":"Pull foes into scythe range.",
 		"special":"Midnight", "special_desc":"Sweep in a circle and steal HP.",
@@ -139,6 +139,14 @@ const HEROES := {
 }
 
 const HALO_POWER := 1.5
+const SIGHT := 258.0
+const FLOOR_ELEMENTS := ["", "spore", "fire", "tide", "star"]
+const ELEMENTS := {
+	"spore":{"color":Color("b3f66e"), "time":3.0},
+	"fire":{"color":Color("ff9038"), "time":1.0},
+	"tide":{"color":Color("56efff"), "time":1.45},
+	"star":{"color":Color("d98aff"), "time":1.1}
+}
 const REGEN_PLAYER := 1.8
 const REGEN_MONSTER := 1.55
 const REGEN_BOSS_FRACTION := 0.025

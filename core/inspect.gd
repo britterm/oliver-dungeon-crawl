@@ -7,11 +7,15 @@ static func publish(game):
 	var run=game.run
 	if run:
 		var a:Dictionary=run.battle.player
-		var chest:Dictionary=run.chests[0]
+		var chest:Dictionary=run.chests[0] if not run.chests.is_empty() else {"pos":Vector2.ZERO,"open":false}
+		d.merge({"bossOnly":run.boss_only,"report":run.floor_stats,"portal":run.in_portal,
+			"mapAllowed":not run.hard and not run.boss_only,"bossHp":run.battle.boss.hp,
+			"bossX":run.battle.boss.pos.x,"bossY":run.battle.boss.pos.y,
+			"exitX":run.map.exit.x,"exitY":run.map.exit.y,"hasKey":run.has_key})
 		d.merge({"hp":a.hp,"max":a.max_hp,"x":a.pos.x,"y":a.pos.y,"dodge":a.dodge_cd,
 			"mode":a.mode,"swing":a.swing,"charge":a.charge,"cooldown":a.cooldown,
 			"stamina":a.stamina,"parry":a.parry_cd,"hardRun":run.hard,
-			"minimap":not run.hard and not run.battle.in_boss and game.screen=="play",
+			"minimap":not run.hard and not run.boss_only and not run.battle.in_boss and game.screen=="play",
 			"gates":run.map.doors.filter(func(x):return x.open).size(),"reward":run.reward_spawned,
 			"floor":run.level,"time":run.elapsed,"boss":run.battle.in_boss,"kills":run.kills,
 			"defeated":run.bosses,"result":run.result,"opened":chest.open,"levelTime":run.clock,

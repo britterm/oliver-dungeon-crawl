@@ -43,6 +43,7 @@ func _goal(pos: Vector2) -> Vector2:
 	return map.boss_room.get_center()
 
 func command(sim) -> Dictionary:
+	if run.in_portal: return {"proceed":true}
 	var p: Dictionary = sim.player
 	var pos: Vector2 = p.pos
 	var map = sim.map

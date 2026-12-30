@@ -1,6 +1,7 @@
 extends Node2D
 const Scenery = preload("res://dungeon/scenery.gd")
 const Icon = preload("res://ui/icons.gd")
+const Goods = preload("res://ui/item_icons.gd")
 const FontFace = preload("res://assets/heading.ttf")
 var scenery=Scenery.new()
 var sprites
@@ -50,6 +51,9 @@ func reaction(e:Dictionary):
 			trauma=2
 			col=run.battle.player.tint
 			amount=18
+		"alert":
+			amount=0
+			floating.append({"pos":point-Vector2(0,46),"life":0.55,"text":"!","color":col})
 		"parry":
 			amount=22
 			floating.append({"pos":point-Vector2(0,34),"life":0.63,"text":"PARRY!","color":col})
@@ -88,7 +92,15 @@ func _draw():
 	var area:=view.grow(65)
 	var sim=run.battle
 	scenery.paint(self,view,time)
-	if area.has_point(run.map.exit): _portal(run.map.exit)
+	if sim.boss.hp<=0 and area.has_point(run.map.exit): _portal(run.map.exit)
+	if run.level==1 and not run.boss_only and area.has_point(run.secret_door):
+		var pixel:Vector2=run.secret_door-Vector2(8,11)
+		var sparkle:=Color.from_hsv(fposmod(time*0.27,1.0),0.62,1.0)
+		draw_circle(pixel,4+sin(time*4),Color(sparkle,0.22))
+		draw_rect(Rect2(pixel-Vector2.ONE,Vector2(3,3)),sparkle)
+		if sin(time*3.1)>0.82:
+			draw_line(pixel-Vector2(4,0),pixel+Vector2(4,0),sparkle)
+			draw_line(pixel-Vector2(0,4),pixel+Vector2(0,4),sparkle)
 	# Sparse drifting pollen, spores or embers. Stable positions in world space.
 	var color:Color=[Color("ffe07e"),Color("87f8ff"),Color("ff9b56"),Color("88f4ee"),Color("ffd3ff")][run.level-1]
 	for i in 25:
@@ -110,7 +122,11 @@ func _draw():
 			var tint:Color=Icon.GATES[item.get("gate",2)]
 			draw_circle(p,18,Color(tint,0.27))
 			Icon.icon(self,"key",p,1.6,tint)
-		else: Icon.icon(self,item.kind,p)
+		elif item.kind=="coin": Icon.icon(self,item.kind,p)
+		else:
+			if item.kind in ["weapon","armor"] and item.count==3:
+				draw_circle(p,17,Color("fac86555"))
+			Goods.draw(self,p,run.hero,item.kind,item.count if item.kind in ["weapon","armor"] else 0,21.0)
 	sprites.ground(self,sim,time)
 	var visible_actors:=[]
 	for actor in sim.enemies:

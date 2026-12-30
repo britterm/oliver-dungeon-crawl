@@ -18,7 +18,7 @@ func _init(filename:String=""):
 		heroes[id] = {
 			"open":Eco.price(id)==0, "potion":Eco.POTIONS, "whetstone":0, "rivet":0,
 			"tiers":{"max_hp":0,"armor":0,"damage":0},
-			"gear":{"weapon":[0,-1,-1,-1],"armor":[0,-1,-1]},
+			"gear":{"weapon":_starter("weapon"),"armor":_starter("armor")},
 			"worn":{"weapon":0,"armor":0}
 		}
 	if path.is_empty():
@@ -65,6 +65,21 @@ func _init(filename:String=""):
 			if s.get("worn") is Dictionary:
 				var idx := _num(s.worn.get(slot),0,h.gear[slot].size()-1)
 				if h.gear[slot][idx]>=0: h.worn[slot] = idx
+			# A damaged or hand-edited save must still fit the inventory.
+			# The starter and equipped piece always take priority.
+			var extras:=owned(id,slot)
+			while extras.size()>Eco.CAPACITY:
+				var remove:int=extras.back()
+				if remove==h.worn[slot]: remove=extras[-2]
+				h.gear[slot][remove]=-1
+				extras.erase(remove)
+
+func _starter(slot:String) -> Array:
+	var pieces:=[]
+	pieces.resize(Eco.GEAR[slot].size())
+	pieces.fill(-1)
+	pieces[0]=0
+	return pieces
 
 func _num(v,low:int,high:int,fallback:int=0) -> int:
 	return clampi(int(v),low,high) if typeof(v) in [TYPE_FLOAT,TYPE_INT] else fallback
@@ -95,6 +110,49 @@ func save() -> void:
 		DirAccess.copy_absolute(path,path+".bak")
 	if DirAccess.rename_absolute(path+".tmp",path)==OK:
 		save_error = OS.has_feature("web") and not backup_ok and not OS.is_userfs_persistent()
+
+func owned(id:String,slot:String) -> Array[int]:
+	var forms:Array[int]=[]
+	if id not in heroes or slot not in Eco.GEAR: return forms
+	var pieces:Array=heroes[id].gear[slot]
+	for form in pieces.size():
+		if pieces[form]>=0: forms.append(form)
+	return forms
+
+func can_take(id:String,item:Dictionary) -> bool:
+	if id not in heroes or not heroes[id].open: return false
+	var slot:String=item.get("kind","")
+	var n:int=item.get("count",0)
+	if slot not in Eco.GEAR:
+		return n>0 and (slot in Eco.SALES or slot in ["key","coin","door_key"])
+	if n<=0 or n>=Eco.GEAR[slot].size(): return false
+	# Duplicate finds become coins even with a full inventory.
+	return heroes[id].gear[slot][n]>=0 or owned(id,slot).size()<Eco.CAPACITY
+
+func buy(id:String,slot:String,form:int=0) -> bool:
+	if id not in heroes or not heroes[id].open: return false
+	var cost:=Eco.buy_price(slot,form)
+	if cost<=0 or coins<cost: return false
+	var h:Dictionary=heroes[id]
+	if slot=="potion":
+		h.potion+=1
+	else:
+		if h.gear[slot][form]>=0 or owned(id,slot).size()>=Eco.CAPACITY: return false
+		h.gear[slot][form]=0
+	coins-=cost
+	save()
+	return true
+
+func sell_gear(id:String,slot:String,form:int) -> bool:
+	if id not in heroes or not heroes[id].open or slot not in Eco.GEAR: return false
+	var h:Dictionary=heroes[id]
+	if form<=0 or form>=h.gear[slot].size() or form==h.worn[slot]: return false
+	var value:=Eco.sell_price(slot,form,h.gear[slot][form])
+	if value<=0: return false
+	h.gear[slot][form]=-1
+	coins+=value
+	save()
+	return true
 
 func sell(id:String,item:String,count:int=1) -> bool:
 	if not id in heroes or not heroes[id].open or not item in Eco.SALES: return false
@@ -135,6 +193,9 @@ func stats(id:String) -> Dictionary:
 		result[key] = float(Heroes[id][key]+h.tiers[key]*Eco.PER_TIER[key])
 	result.damage += bonus(id,"weapon",h.worn.weapon)
 	result.armor += bonus(id,"armor",h.worn.armor)
+	var passive:=Eco.Armor.bonuses(id,h.worn.armor)
+	for key in passive:
+		result[key]=result.get(key,0.0)+passive[key]
 	return result
 
 func bonus(id:String,slot:String,i:int) -> int:
@@ -159,6 +220,7 @@ func temper(id:String,slot:String) -> bool:
 	return true
 
 func collect(id:String,item:Dictionary) -> String:
+	if not can_take(id,item): return ""
 	var h:Dictionary = heroes[id]
 	var kind:String = item.kind
 	var n:int = item.count
@@ -175,7 +237,7 @@ func collect(id:String,item:Dictionary) -> String:
 				h.gear[kind][n] = 0
 				msg = Eco.label(id,kind,n)+"   [Tab]"
 			else:
-				var value:int = 24 if kind=="weapon" and n==3 else Eco.SCRAP_COINS
+				var value:int = 24 if n==3 else Eco.SCRAP_COINS
 				coins += value
 				msg = "Spare gear   +%d coins"%value
 		"potion","whetstone","rivet":

@@ -110,6 +110,9 @@ func _assign_keys(locks: RandomNumberGenerator, sections: Array[int]) -> void:
 		pack[locks.randi_range(0, pack.size() - 1)].gate = i
 
 func _set_halos(hard: bool) -> void:
+	# Draw without replacement to avoid streaks of exclusively triple halos.
+	# Two is the most common count, one and three stay equally frequent.
+	var stack_sizes: Array[int] = []
 	for entry in spawns:
 		var halos: Array[String] = []
 		if not entry.halo.is_empty():
@@ -117,7 +120,10 @@ func _set_halos(hard: bool) -> void:
 			if hard:
 				var pool := Settings.HALOS.duplicate()
 				pool.erase(entry.halo)
-				for i in _rng.randi_range(0, 2):
+				if stack_sizes.is_empty():
+					stack_sizes.assign([1, 2, 2, 3])
+				var total: int = stack_sizes.pop_at(_rng.randi_range(0, stack_sizes.size() - 1))
+				for i in range(1, total):
 					halos.append(pool.pop_at(_rng.randi_range(0, pool.size() - 1)))
 		entry.halos = halos
 

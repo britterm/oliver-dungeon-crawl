@@ -22,6 +22,12 @@ func _init() -> void:
 	_equipment()
 	_halos()
 	_hard()
+	_stack_mix()
+	_pack_alert()
+	_pursuit()
+	_elements()
+	_status_effects()
+	_armor()
 	_attacks()
 	_weapons()
 	_projectiles()
@@ -369,3 +375,179 @@ func _patterns(kind: String) -> void:
 		transitions[Vector2i(last, m.pattern)] = true
 	check(contained, kind + " lines and diagonal landings stop within the arena")
 	check(transitions.size() > 10, kind + " branches instead of cycling")
+
+func _stack_mix() -> void:
+	var layout := Map.new()
+	for level in range(1, 6):
+		for seed_value in 8:
+			layout.generate(seed_value, level, true)
+			var mix: Array[int] = []
+			for spawn in layout.spawns:
+				if spawn.halos.is_empty():
+					continue
+				mix.append(spawn.halos.size())
+				if mix.size() == 4:
+					mix.sort()
+					check(mix == [1, 2, 2, 3], "Hard halo mix")
+					mix.clear()
+
+func _passage() -> RefCounted:
+	# Two rooms and a long bend in between. Long enough to cross the old
+	# distance and spawn leashes during pursuit.
+	var map := Map.new()
+	map.start = Map.center(Vector2i(1, 3))
+	for x in range(0, 24):
+		for y in range(1, 6):
+			map.tiles[Vector2i(x,y)] = 0 if x < 10 else -1
+	for x in range(20, 25):
+		for y in range(1, 21):
+			map.tiles[Vector2i(x,y)] = 1 if y > 10 else -1
+	map._rebuild(Rect2i(0,0,26,22))
+	return map
+
+func _pack_alert() -> void:
+	var map = _passage()
+	var sim := Battle.new()
+	# The farthest monster could hear a chain but is outside the
+	# original observer's sight radius. Deliberately reverse spawn order.
+	for x in [16, 11, 5]:
+		map.spawns.append({"kind":"slime", "pos":Map.center(Vector2i(x,3))})
+	sim.setup(map, 1, "mage", Data.HEROES.mage)
+	sim.tick(DT, {})
+	check(not sim.enemies[0].awake, "Indirect alerts do not chain")
+	check(sim.enemies[1].awake and sim.enemies[1].moving, "An alerted ally pursues on the same tick")
+	check(sim.enemies[2].awake, "Direct sight awakens observer")
+	check(sim.events.size() == 1 and sim.events[0].type == "alert" and sim.events[0].pos == map.spawns[1].pos, "Alert feedback only for the ally")
+	sim.tick(0.7, {})
+	check(not sim.events.any(func(e): return e.type == "alert"), "No repeated alerts for the same ally")
+	for y in range(1, 6):
+		map.tiles.erase(Vector2i(8, y))
+	map._rebuild(Rect2i(0,0,26,22))
+	sim.setup(map, 1, "archer", Data.HEROES.archer)
+	sim.tick(DT, {})
+	check(sim.enemies[2].awake and not sim.enemies[1].awake, "Walls block alerts")
+	var generated := Map.new()
+	generated.generate(427, 1)
+	var gate: Dictionary = generated.doors[0]
+	var beyond: Vector2 = gate.pos * 2.0 - gate.approach
+	generated.spawns.clear()
+	generated.spawns.append({"kind":"boar", "pos":beyond})
+	generated.spawns.append({"kind":"slime", "pos":gate.approach})
+	sim.setup(generated, 1, "knight", Data.HEROES.knight)
+	sim.player.pos = gate.approach
+	sim.tick(DT, {})
+	check(sim.enemies[1].awake and not sim.enemies[0].awake, "Locked gates block alerts")
+	generated.unlock(0)
+	sim.tick(DT, {})
+	check(sim.enemies[0].awake, "Sight works through an open gate")
+
+func _pursuit() -> void:
+	for kind in ["slime", "pea", "boar"]:
+		var map = _passage()
+		map.spawns.append({"kind":kind,"pos":Map.center(Vector2i(6,3))})
+		var sim := Battle.new()
+		sim.setup(map, 1, "knight", Data.HEROES.knight)
+		sim.tick(DT, {})
+		var m: Dictionary = sim.enemies[0]
+		sim.player.pos = Map.center(Vector2i(22,19))
+		check(not map.clear(m.pos, sim.player.pos), "Retreat around a corner")
+		var walked := true
+		for i in 1200:
+			sim.tick(1.0 / 30.0, {})
+			walked = walked and m.awake and map.walkable(m.pos, m.radius)
+			if sim.player.hp < sim.player.max_hp:
+				break
+		check(walked and map.tiles[Map.cell_at(m.pos)] == 1, kind + " pursues through a bend into a new room")
+		check(sim.player.hp < sim.player.max_hp, kind + " attacks after a long chase")
+
+func _elements() -> void:
+	for level in range(1, 6):
+		var floor_spec: Dictionary = Map.Settings.FLOORS[level - 1]
+		var element: String = Data.FLOOR_ELEMENTS[level - 1]
+		var actors: Array = floor_spec.mobs + [floor_spec.boss]
+		for kind in actors:
+			var sim = make(kind,"knight",23.0)
+			var m: Dictionary = sim.enemies[0]
+			sim.level = level
+			if m.boss:
+				m.pos = fixture.boss_room.get_center()
+				sim.player.pos = m.pos - Vector2(30,0)
+			m.rest = 0.0
+			sim.tick(DT, {})
+			check(not sim.warnings.is_empty() and sim.warnings.all(func(mark):return mark.element == element), kind + " first attack matches floor")
+			if element != "":
+				check(sim.warnings[0].color == Data.ELEMENTS[element].color, kind + " elemental warning color")
+			m.timer = DT
+			sim.tick(DT, {})
+			var visuals: Array = sim.shots + sim.effects
+			check(not visuals.is_empty() and visuals.all(func(v):return v.element == element), kind + " elemental strike")
+			if not m.boss:
+				sim.tick(0.35, {})
+				check(sim.player.ailment == element, kind + " applies the floor effect on hit")
+			m.rest = 0.0
+			sim.player.pos = m.pos - Vector2(16,0)
+			sim.tick(DT, {})
+			check(not sim.warnings.is_empty() and sim.warnings[0].element == "", kind + " alternates with an ordinary attack")
+
+	var missile = make("fairy","knight",72.0)
+	missile.level = 2
+	var caster: Dictionary = missile.enemies[0]
+	caster.rest = 0.0
+	missile.tick(DT, {})
+	caster.timer = DT
+	missile.tick(DT, {})
+	caster.element = ""
+	missile.tick(0.5, {})
+	check(missile.player.ailment == "spore", "Launched shot keeps the cast's element")
+
+func _status_effects() -> void:
+	for element in Data.ELEMENTS:
+		var sim = make()
+		var p: Dictionary = sim.player
+		sim.enemies.clear()
+		p.parry = 0.1
+		sim.hurt_player(8.0, {}, element)
+		check(p.ailment.is_empty() and p.hurt == 0.0, "Parry stops " + element)
+		sim.hurt_player(8.0, {}, element)
+		check(p.ailment.is_empty() and p.hurt == 0.0, "Invulnerability stops " + element)
+		sim.tick(0.6, {})
+		sim.hurt_player(8.0, {}, element)
+		check(p.ailment == element and sim.events.back().type == "element", "Feedback for " + element)
+		var pos: Vector2 = p.pos
+		sim.tick(1.0, {"move":Vector2.RIGHT})
+		match element:
+			"spore":
+				check(is_equal_approx(p.hp, p.max_hp - 4.0 + Data.REGEN_PLAYER * 0.25), "Spores weaken passive healing")
+			"fire":
+				check(is_equal_approx(p.hp, p.max_hp - 8.0 + Data.REGEN_PLAYER), "Burn pulses and healing stack")
+			"tide":
+				check(absf(pos.distance_to(p.pos) - 0.78 * p.speed) < 0.01, "Tide slows movement")
+				sim.tick(DT, {"move":Vector2.LEFT,"dodge":true})
+				check(p.dodge > 0.0, "Can still dodge the tide")
+			"star":
+				check(p.stamina == 79.0, "Star drain delays stamina recovery")
+		sim.tick(3.0, {})
+		check(p.ailment == "" and p.ailment_time == 0.0 and p.stamina == 100.0, element + " effect expires")
+
+func _armor() -> void:
+	var sim = make()
+	var p: Dictionary = sim.player
+	sim.enemies.clear()
+	p.hp -= 10.0
+	p.stamina = 0.0
+	var stats: Dictionary = Data.HEROES.knight.duplicate()
+	stats.merge({"speed_bonus":5.0,"regen":0.5,"stamina_regen":8.0,"parry_time":0.04,"dodge":0.11,"weapon":12})
+	sim.update_stats(stats)
+	sim.update_stats(stats)
+	check(p.hp == p.max_hp - 10.0 and p.weapon == 12, "Extended gear IDs and no free healing")
+	var start: Vector2 = p.pos
+	sim.tick(1.0, {"move":Vector2.RIGHT})
+	check(absf(start.distance_to(p.pos) - Data.HEROES.knight.speed - 5.0) < 0.01, "Armor speed applied once")
+	check(is_equal_approx(p.hp, p.max_hp - 10.0 + Data.REGEN_PLAYER + 0.5), "Armor regeneration")
+	check(is_equal_approx(p.stamina, Data.STAMINA_REGEN + 8.0), "Armor stamina regeneration")
+	sim.tick(DT, {"parry":true})
+	check(is_equal_approx(p.parry, Data.PARRY_TIME + 0.04), "Armor parry duration")
+	sim.tick(DT, {"dodge":true, "move":Vector2.LEFT})
+	check(is_equal_approx(p.dodge_cd, Data.DODGE_COOLDOWN - 0.11), "Armor dodge cooldown")
+	sim.update_stats(Data.HEROES.knight)
+	check(p.speed == Data.HEROES.knight.speed and p.regen == Data.REGEN_PLAYER, "Removing armor clears its bonuses")

@@ -6,7 +6,7 @@
 
 A five-floor fantasy adventure designed by Oliver. Start with a Knight, Archer or Mage. Hunt for three gate keys on each floor, challenge five bosses and recruit nine more heroes.
 
-**[Practice any floor](https://britterm.github.io/oliver-dungeon-crawl/?debug=true)** — Pick Play, choose any of the twelve heroes, then select a floor. Practice starts with fresh equipment. All progress and settings in this mode disappear on reload. Your usual save stays untouched. Use [local practice](http://127.0.0.1:8731/?debug=true) while the launcher is running.
+**[Practice any floor or boss](https://britterm.github.io/oliver-dungeon-crawl/?debug=true)** — Pick Play, choose any of the twelve heroes, then select a floor or jump straight into a sealed boss arena. Practice starts with fresh equipment. All progress and settings in this mode disappear on reload. Your usual save stays untouched. Use [local practice](http://127.0.0.1:8731/?debug=true) while the launcher is running.
 
 ## Play on this Mac
 
@@ -16,11 +16,15 @@ The local launcher needs Python 3, a keyboard and mouse, and a desktop browser w
 
 **First adventure** — Choose Play, pick a hero and enter the dungeon. Press F at the sparkling chest. Watch the red warnings on the floor and dodge before they fill. Each region has a randomly chosen enemy carrying its gate key. Open the Copper, Jade and Boss gates in order with F. These keys last for one floor only. Look for dropped keys and remaining enemies on the map with M.
 
-**Find a relic** — Defeat every ordinary foe while the boss is alive. A purple chest appears just outside the arena. Open it to claim your hero’s special weapon. Equip it in Tab. You can fight the boss without clearing the floor.
+**Find two relics** — Defeat every ordinary foe while the boss is alive. A purple chest appears just outside the arena with your hero’s relic weapon and armor. Leave room for one of each, then open Tab to equip them. You can fight the boss without clearing the floor.
 
 **Face the crown** — Fight King Ribbit in Mossbell Keep, Queen Morella in Glowcap Grotto, Emberwing in Cinder Citadel, Duke Inkwell in the Sunken Archives and the Star Eater in Starfall Spire. Each boss chooses attacks at random and changes tactics at half health. Collect the gold unlock key dropped by the boss and press F at the spinning portal. Each new floor restores full health.
 
-**Hard mode** — Toggle it in Settings before starting a run. All enemies, including bosses, get 25% more HP. Enhanced monsters can have one, two or three distinct halos. The minimap disappears. M still opens the full floor map. Changing this setting mid-run affects the next run.
+**Visit the portal** — After each boss the portal shows your kills, damage taken, parries, treasure and time. Visit the Lantern Shop or Upgrades, then return to the same arena for anything you missed. Enter the portal again with F when ready, or go straight to the next floor from the report. Defeat ends the crawl.
+
+**Hard mode** — Toggle it in Settings before starting a run. All enemies, including bosses, get 25% more HP. Enhanced monsters can have one, two or three distinct halos, with pairs the most common. Both maps are disabled, including M and the pause menu map. Changing this setting mid-run affects the next run.
+
+**A tiny secret** — Look for a glint in Mossbell Keep. F investigates it. Use F or Esc to return.
 
 For a demonstration, choose **How to play → Watch a run** from the title screen. Shift speeds it up. Esc leaves. The demo uses a separate temporary inventory.
 
@@ -28,7 +32,7 @@ For a demonstration, choose **How to play → Watch a run** from the title scree
 | --- | --- |
 | WASD or arrows | Move in eight directions |
 | Hold Shift | Sprint until stamina runs out. Rest or walk to recharge |
-| Ctrl or Space while moving | Dodge with a short window of protection. Space avoids Mac and browser shortcuts |
+| Space, Ctrl, X or middle mouse while moving | Dodge in your movement direction, including during a sprint. Try X or the mouse if your keyboard misses a combination |
 | Right-click or R | Parry just before impact to prevent damage, recover stamina and counter a nearby attacker |
 | Move mouse and left-click | Aim and attack. Hold to repeat |
 | Hold E and left-click | Use the weapon’s second attack |
@@ -36,14 +40,25 @@ For a demonstration, choose **How to play → Watch a run** from the title scree
 | F | Unlock a gate, open a chest, take loot or enter the portal |
 | Tab | Pause for inventory, equip gear, improve the equipped piece or toggle auto-pickup |
 | H | Drink a health potion |
-| M | Show the map. The white diamond is you and the crown marks the boss |
+| M | Show the map in normal dungeon play. The white diamond is you and the crown marks the boss |
 | Esc or P | Pause or go back. Use the mouse or arrow keys and Enter in menus |
 
 Arrows and other projectiles fade at the end of their range. Pushing or pulling a monster interrupts its attack. Bosses resist displacement. Red sword halos raise damage, green hearts raise health and blue arrows raise speed. Each boost is 50%. Heroes and ordinary enemies heal in battle. Bosses heal only outside the arena. Walk back across the dotted threshold to retreat.
 
+Look for an **!** when a monster spots you and calls nearby allies. They can follow you through open doors and around corners. The Keep has no elemental attacks. In later floors, watch for colored warnings on alternating enemy attacks.
+
+| Floor | Element | On hit |
+| --- | --- | --- |
+| Glowcap Grotto | Spores | Reduce regeneration for 3 seconds |
+| Cinder Citadel | Fire | Burn twice for 2 HP each |
+| Sunken Archives | Tide | Slow movement for about 1.5 seconds |
+| Starfall Spire | Starlight | Drain 21 stamina and delay recovery |
+
 ## Treasure and progress
 
-Coins and gold unlock keys belong to the whole party. The portal leaves the gold key in your wallet. A purchased key costs 100 coins. Unlocking a hero spends keys once. In **Shop** select a hero and sell one or five supplies at a time. Each rivet earns 6 coins, each whetstone 8 and each potion 5.
+Coins and gold unlock keys belong to the whole party. The portal leaves the gold key in your wallet. A purchased key costs 100 coins. Unlocking a hero spends keys once.
+
+In **Shop**, choose a hero and buy potions for 18 coins, gear for 140 or rare gear for 230. Each rivet sells for 6 coins, each whetstone for 8 and each potion for 5. Spare gear sells for 18, 32 or 48 coins by rarity, plus 7 per improvement. Starter and equipped pieces are protected. Relics come only from the full-clear chest.
 
 | Hero | Cost | Special |
 | --- | --- | --- |
@@ -60,7 +75,9 @@ Coins and gold unlock keys belong to the whole party. The portal leaves the gold
 | Alchemist | 8 keys | Fireworks launches five bursting rockets |
 | Reaper | 9 keys | Midnight sweeps in a circle and steals health |
 
-Each hero keeps their own armor, weapons, whetstones, rivets and potions, even after defeat. Auto-pickup only collects. Compare the gains in Tab and choose what to equip. A whetstone improves the equipped weapon and a rivet improves the equipped armor, up to two improvements per piece. Each class has a starter weapon, two named finds and a full-clear relic. All 36 named weapons have special effects shown in inventory. Duplicate gear becomes four coins, or 24 for a spare relic. Potions heal up to 45 HP and drop from 2% of regular loot rolls and 9% of ordinary chests. Permanent health, weapon and armor training costs 40, 85 and 160 coins per tier, for the selected hero only.
+Each hero keeps up to **10 weapons and 10 armor pieces**, including starters, plus their own whetstones, rivets and potions. Defeat preserves carried gear. Each hero can find 11 randomly selected weapon designs and 11 armor designs, plus the two relics. Rare designs appear more often on deeper floors. Designs have individual names and icons, with some enchantments shared across classes.
+
+Auto-pickup only collects. In Tab, compare gear and equip your favorite pieces. Use whetstones on equipped weapons and rivets on equipped armor, up to two improvements per piece. Duplicate gear becomes four coins, or 24 for a spare relic. When a bag fills, new gear stays on the floor. Sell a spare directly from Tab to make space. Potions heal up to 45 HP and drop from 2% of regular loot rolls and 9% of ordinary chests. Permanent health, weapon and armor training costs 40, 85 and 160 coins per tier, for the selected hero only.
 
 **Save scope** — Existing heroes, equipment slots and improvements carry over from the six-hero version. The old Moonlit and Royal weapons gain class-specific names and abilities. Transactions save locally as they happen. Reload returns to the menu with collected progress. The current floor, position, unclaimed drops and spent potions do not return. Use the same normal browser profile, hostname and port. Clearing site data erases progress. Private sessions and blocked storage may lose saves. Keep only one active game tab to avoid competing saves. Native Godot play uses a separate profile. There are no accounts or cloud saves.
 
@@ -93,16 +110,17 @@ For browser regression tests, run the local server and use a separate terminal w
 ```sh
 npm install --no-save --package-lock=false playwright@1.51.1
 node tests/web.cjs
+node tests/portal.cjs
 ```
 
-Use `--quick` to skip the long demo or `--demo-only` for the five-floor playback. Screenshots go to output/playwright/. Use GAME_URL for another local test server. Adding `?seed=411` to the URL repeats a layout. Adding `inspect=1` publishes a read-only snapshot of game state for local test assertions. The game never sends it anywhere.
+For web.cjs use `--quick` to skip the long demo or `--demo-only` for the five-floor playback. The separate portal test plays a real-time duel with King Ribbit and tries the post-fight options. Screenshots go to output/playwright/. Use GAME_URL for another game server. Adding `?seed=411` to the URL repeats a layout. Adding `inspect=1` publishes a read-only snapshot of game state for local test assertions. The game never sends it anywhere.
 
 ## Editing
 
 - [release checklist](BACKLOG.md), [contributor guide](AGENTS.md) and [credits](assets/CREDITS.md).
 - combat/roster.gd defines hero and enemy stats, abilities, regeneration, dodge and halo tuning. combat/bosses.gd defines attack choices and patterns. combat/relics.gd defines all the weapon effects.
 - dungeon/settings.gd controls room counts, pack sizes, themes and routes. Regenerate art with Godot’s headless script option on dungeon/forge.gd and art/bake.gd, then reimport.
-- core/economy.gd defines prices, gear, duplicates, potion healing and loot weights. core/profile.gd stores versioned JSON under user:// with a backup and an immediate localStorage mirror on Web.
+- core/economy.gd defines prices, gear, duplicates, potion healing and loot weights. core/armor.gd defines armor bonuses. core/profile.gd stores versioned JSON under user:// with a backup and an immediate localStorage mirror on Web.
 - The [Godot notices](assets/engine-license.txt) and both font licenses ship with the export. Sound effects use short synthesized transients. The four original instrumental tracks and the cover are documented in the credits.
 
 To create a portable copy after testing the export, run `python3 tools/package.py` in the Git checkout. Choose a reviewed revision with `--ref` when sharing. The ZIP includes the committed project files, the launcher and the web build. It excludes local saves, test output and Git history.

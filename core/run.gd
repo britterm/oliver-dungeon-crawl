@@ -10,6 +10,11 @@ var hard:bool
 var start_floor:int
 var gate_keys := {}
 var reward_spawned := false
+var in_portal := false
+var boss_only := false
+var floor_stats:Dictionary
+var secret_door:Vector2
+var damage_taken := 0.0
 var profile
 var hero:String
 var run_seed:int
@@ -30,7 +35,8 @@ var result := ""
 var has_key := false
 var rng := RandomNumberGenerator.new()
 
-func _init(save_data,id:String,seed_value:int,first:int=1):
+func _init(save_data,id:String,seed_value:int,first:int=1,arena:bool=false):
+	boss_only = arena
 	hard = save_data.prefs.hard
 	start_floor = clampi(first,1,FLOORS.size())
 	level = start_floor-1
@@ -43,6 +49,8 @@ func _init(save_data,id:String,seed_value:int,first:int=1):
 func _next():
 	level += 1
 	clock = 0.0
+	in_portal = false
+	floor_stats = {"kills":0,"damage":0.0,"coins":0,"parries":0,"chests":0,"boss_time":0.0}
 	room = 0
 	visits = {0:true}
 	has_key = false
@@ -51,6 +59,14 @@ func _next():
 	rng.seed = hash([run_seed,level,"treasure"])
 	map = Map.new()
 	map.generate(run_seed,level,hard)
+	secret_door = map.rooms[0].position + Vector2(16,16)
+	if boss_only:
+		# A sealed practice arena has no ordinary encounters, loot or route.
+		map.spawns = map.spawns.filter(func(s):return s.kind==FLOORS[level-1].boss)
+		map.start = map.boss_room.get_center()+Vector2(0,112)
+		map.chests.clear()
+		room = map.rooms.size()-1
+		visits = {room:true}
 	battle = Battle.new()
 	battle.setup(map,level,hero,profile.stats(hero),hard)
 	drops.clear()
@@ -67,6 +83,7 @@ func remaining() -> int:
 func objective() -> String:
 	if has_key: return "Enter the portal"
 	if battle.boss.hp<=0: return "Take the unlock key"
+	if boss_only: return "Defeat "+boss_name()
 	for door in map.doors:
 		if door.open: continue
 		var gate:String = LOCKS[door.id]
@@ -79,28 +96,37 @@ func objective() -> String:
 func tick(dt:float,cmd:Dictionary):
 	events.clear()
 	if result!="": return
+	if in_portal:
+		if cmd.get("proceed",false): _proceed()
+		return
 	clock += dt
 	elapsed += dt
 	var engaged:bool = battle.in_boss
+	if engaged: floor_stats.boss_time += dt
 	battle.tick(dt,cmd)
 	events.append_array(battle.events)
 	if not engaged and battle.in_boss:
 		events.append({"type":"boss","pos":battle.boss.pos})
 	for e in battle.events:
-		if e.type=="death":
+		if e.type=="hit" and e.hero:
+			floor_stats.damage += e.amount
+			damage_taken += e.amount
+		elif e.type=="parry": floor_stats.parries += 1
+		elif e.type=="death":
+			kills += 1
+			floor_stats.kills += 1
 			var item:Dictionary
 			if e.boss:
 				bosses += 1
 				item = {"kind":"key","count":1}
 			else:
-				kills += 1
 				var gate:int = e.actor.gate
 				item = {"kind":"door_key","count":1,"gate":gate} if gate>=0 else Eco.roll(rng,false,level)
 			if not item.is_empty(): _drop(item,e.pos)
 	if battle.player.hp<=0:
 		result="defeat"
 		return
-	if not reward_spawned and battle.boss.hp>0 and remaining()==0:
+	if not boss_only and not reward_spawned and battle.boss.hp>0 and remaining()==0:
 		reward_spawned = true
 		chests.append({"pos":map.reward_pos,"open":false,"at":0.0,"special":true})
 		events.append({"type":"reward","pos":map.reward_pos})
@@ -110,7 +136,7 @@ func tick(dt:float,cmd:Dictionary):
 		visits[index]=true
 	if profile.prefs.auto:
 		for i in range(drops.size()-1,-1,-1):
-			if _close(drops[i].pos,41): _take(i)
+			if _close(drops[i].pos,41) and _fits(drops[i]): _take(i)
 	if cmd.get("interact",false): interact()
 
 func _close(p:Vector2,dist:float) -> bool:
@@ -121,25 +147,35 @@ func _drop(item:Dictionary,p:Vector2):
 	item.at = clock
 	drops.append(item)
 
+func _fits(item:Dictionary) -> bool:
+	return item.kind not in Eco.GEAR or profile.can_take(hero,item)
+
 func _take(i:int):
+	if not _fits(drops[i]): return
 	var item:Dictionary = drops.pop_at(i)
 	if item.kind=="key": has_key=true
 	var before:int = profile.coins
 	var msg:String
 	if item.kind=="door_key":
 		gate_keys[item.gate]=true
-		msg=LOCKS[item.gate]+" gate key   [M]"
+		msg=LOCKS[item.gate]+" gate key"+("" if hard else "   [M]")
 	else:
 		msg=profile.collect(hero,item)
 	earned += profile.coins-before
-	events.append({"type":"pickup","kind":item.kind,"relic":item.kind=="weapon" and item.count==3,"pos":item.pos,"msg":msg})
+	floor_stats.coins += profile.coins-before
+	events.append({"type":"pickup","kind":item.kind,"relic":item.kind in Eco.GEAR and item.count==3,"pos":item.pos,"msg":msg})
 
 func target() -> Dictionary:
+	if in_portal or result!="": return {}
 	var choice := {}
+	var full := {}
 	var dist := 55.0
 	for i in drops.size():
 		var item:Dictionary = drops[i]
 		if _close(item.pos,dist):
+			if not _fits(item):
+				full={"action":"full","hint":item.kind.capitalize()+" slots full   [Tab]","locked":true}
+				continue
 			dist = battle.player.pos.distance_to(item.pos)
 			var name:String = Eco.label(hero,item.kind,item.count) if item.kind in Eco.GEAR else item.kind
 			if item.kind=="door_key": name=LOCKS[item.gate]+" key"
@@ -149,7 +185,7 @@ func target() -> Dictionary:
 		if not chests[i].open and _close(chests[i].pos,minf(51,dist)):
 			dist = battle.player.pos.distance_to(chests[i].pos)
 			choice = {"action":"chest","idx":i,"hint":"Open relic chest" if chests[i].get("special",false) else "Open chest"}
-	if choice.is_empty():
+	if choice.is_empty() and not boss_only:
 		for gate in map.doors:
 			if gate.open: continue
 			for cell in gate.cells:
@@ -157,10 +193,11 @@ func target() -> Dictionary:
 					var need:bool=not gate_keys.has(gate.id)
 					return {"action":"gate","idx":gate.id,"locked":need,
 						"hint":("Find the %s key" if need else "Open the %s gate")%LOCKS[gate.id]}
-	if choice.is_empty() and _close(map.exit,54):
-		var msg := "Finish the crawl" if level==FLOORS.size() else "Descend to floor %d"%(level+1)
-		choice = {"action":"exit","hint":msg if has_key else objective(),"locked":not has_key}
-	return choice
+	if choice.is_empty() and battle.boss.hp<=0 and _close(map.exit,54):
+		return {"action":"exit","hint":"Enter portal" if has_key else objective(),"locked":not has_key}
+	if choice.is_empty() and level==1 and not boss_only and _close(secret_door,30):
+		return {"action":"secret","hint":"Touch the glint"}
+	return full if choice.is_empty() else choice
 
 func interact():
 	if result!="": return
@@ -176,16 +213,30 @@ func interact():
 			var chest:Dictionary = chests[t.idx]
 			chest.open = true
 			chest.at = clock
-			var item:Dictionary = {"kind":"weapon","count":3} if chest.get("special",false) else Eco.roll(rng,true,level)
-			_drop(item,chest.pos)
-			events.append({"type":"chest","pos":chest.pos})
-		"exit":
-			if not has_key or battle.boss.hp>0: return
-			if level==FLOORS.size():
-				result="victory"
-				profile.wins+=1
-				profile.save()
+			floor_stats.chests += 1
+			if chest.get("special",false):
+				_drop({"kind":"armor","count":3},chest.pos+Vector2(13,0))
+				_drop({"kind":"weapon","count":3},chest.pos-Vector2(13,0))
 			else:
-				_next()
-				events.clear()
-				events.append({"type":"floor","pos":battle.player.pos})
+				_drop(Eco.roll(rng,true,level),chest.pos)
+			events.append({"type":"chest","pos":chest.pos})
+		"secret":
+			events.append({"type":"secret","pos":secret_door})
+		"exit":
+			if not has_key or battle.boss.hp>0 or battle.player.hp<=0: return
+			in_portal=true
+			events.append({"type":"portal","pos":map.exit})
+
+func resume_room():
+	if in_portal and result=="": in_portal=false
+
+func _proceed():
+	in_portal=false
+	if boss_only or level==FLOORS.size():
+		result="victory"
+		if not boss_only:
+			profile.wins+=1
+			profile.save()
+	else:
+		_next()
+		events.append({"type":"floor","pos":battle.player.pos})

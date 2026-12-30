@@ -1,5 +1,19 @@
 # Capes & Catacombs release checklist
 
+## The armory and portal update
+
+This update supersedes the earlier gear counts and hard-mode map rules.
+
+| Milestone | Depends on | Acceptance | Status |
+|---|---|---|---|
+| Armory | Existing saves | Preserve carried gear and upgrades, support ten of each type per hero, roll varied class kits and award two different relics on a clear | Passed |
+| Trade and inventory | Armory | Per-item art, compare, equip, improve, sell spare items, buy potions and expensive gear with correct prices and limits | Passed |
+| Encounters | Combat | Reduce HP, alert nearby packs, pursue through doors, show elemental attacks on floors 2–5, mix hard halos, disable all hard maps | Passed |
+| Portal | Encounters and trade | Show floor stats after every boss, shop, train, resume same room or advance exactly once. No access after defeat | Passed |
+| Discoveries | Dungeon | Hidden author room with a safe way back. Debug menu starts each of five bosses with an isolated profile | Passed |
+| Upward sprint dodge | Controls | Buffer a quick press once, preserve direction and allow a late movement key. Test both north bindings, Ctrl, Space, X and middle mouse in Chrome | Passed |
+| Release | All above | Verify pilots, migration, generation, portal and boss practice in the exported game, update the guide and review the public files | Passed |
+
 ## Oliver’s expansion
 
 | Milestone | Depends on | Acceptance | Status |

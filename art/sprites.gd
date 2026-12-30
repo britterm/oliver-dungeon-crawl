@@ -2,9 +2,11 @@ extends RefCounted
 ## Canvas renderer. All world coordinates are already in 640x360 camera space.
 const A = preload("res://art/layout.gd")
 const Cast = preload("res://art/cast.png")
+const Goods = preload("res://art/goods.png")
+const Elements = preload("res://combat/roster.gd").ELEMENTS
 const Ink := Color("#171125")
 const Halo := {"red":Color("ff4259"),"green":Color("5bfb80"),"blue":Color("4dafff")}
-const Metals := [Color.WHITE,Color("73ecff"),Color("ff82ad"),Color("ffe06b")]
+const Metals = preload("res://combat/relics.gd").TINTS
 const Emblems := {
 	"red":["....##","...###","..###.","#.##..",".##...","#..#.."],
 	"green":[".##.##.","#######","#######",".#####.","..###..","...#..."],
@@ -22,9 +24,10 @@ func bar_offset(a:Dictionary) -> float:
 	return float(TOP.get(a.kind,20)) + (19 if a.halo != "" else 6)
 
 func _piece(c:CanvasItem,kind:String,frame:int,p:Vector2,mag:Vector2,mod:Color,angle:float=0.0) -> void:
-	var r := A.region(kind,frame)
+	var separate := frame>=A.METALS and A.TOOLS.has(kind)
+	var r := A.hand(A.HEROES[A.TOOLS.find(kind)],frame) if separate else A.region(kind,frame)
 	c.draw_set_transform(p.round(),angle,mag)
-	c.draw_texture_rect_region(Cast,Rect2(-A.pivot(kind),r.size),r,mod)
+	c.draw_texture_rect_region(Goods if separate else Cast,Rect2(-A.pivot(kind),r.size),r,mod)
 	c.draw_set_transform(Vector2.ZERO)
 
 func _idle(t:float) -> int:
@@ -38,11 +41,60 @@ func _shadow(c:CanvasItem,p:Vector2,w:float,mag:float=1.0) -> void:
 	c.draw_circle(Vector2.ZERO,w*mag*0.68,Color(0.04,0.02,0.12,0.4))
 	c.draw_set_transform(Vector2.ZERO)
 
-func portrait(c:CanvasItem,hero:String,center:Vector2,scale_factor:float,time:float,metal:int=0) -> void:
+func portrait(c:CanvasItem,hero:String,center:Vector2,scale_factor:float,time:float,metal:int=0,plate:int=0) -> void:
 	var p := center+Vector2(-3,3)*scale_factor
 	_shadow(c,p+Vector2(0,11)*scale_factor,11,scale_factor)
-	_piece(c,hero,_idle(time),p,Vector2.ONE*scale_factor,Color.WHITE)
+	_dressed(c,hero,_idle(time),p,Vector2.ONE*scale_factor,Color.WHITE,plate,time)
 	_hand(c,hero,p,Vector2.RIGHT,0.0,0,0.0,time,scale_factor,metal)
+
+# Keep the face and weapon colors independent of the worn armor. The
+# cape attaches to the shoulders, following the same bob as the baker.
+func _dressed(c:CanvasItem,id:String,frame:int,p:Vector2,mag:Vector2,mod:Color,plate:int,t:float) -> void:
+	if plate==0:
+		_piece(c,id,frame,p,mag,mod)
+		return
+	var color:Color = Metals[plate]
+	var dark := color.darkened(0.53).lerp(Ink,0.23)
+	var fold := color.lerp(dark,0.47)
+	var light := color.lightened(0.43)
+	var trim := Color("ffe176") if plate==3 else color
+	var bob:int = [0,1,1,-1,-1,2,0,-1][frame]
+	var pin := p.round()+Vector2(0,bob)*mag
+	var flutter := roundf(sin(t*5.3))
+	c.draw_set_transform(pin,0,mag)
+	for i in 4:
+		var x := -10-i+int(flutter)
+		var y := i*2-1
+		var shade := fold if i<2 else dark
+		c.draw_rect(Rect2(x-1,y,10,4),Ink)
+		c.draw_rect(Rect2(x,y,9,3),shade)
+		c.draw_rect(Rect2(x,y,1,2),trim)
+		c.draw_rect(Rect2(x+3,y,1,2),dark if i<2 else fold)
+	c.draw_rect(Rect2(-13+flutter,7,7,1),trim)
+	if plate==3:
+		for i in 3:
+			var tip := Vector2(-15+i,-6.+i*3.+flutter)
+			c.draw_rect(Rect2(tip,Vector2(5-i,3)),Color("bd5729"))
+			c.draw_rect(Rect2(tip,Vector2(5-i,2)),trim)
+			c.draw_rect(Rect2(tip,Vector2.ONE),Color.WHITE)
+		_star(c,Vector2(-16,-4+flutter),2.+sin(t*5.3),Color("fff9be"))
+	c.draw_set_transform(Vector2.ZERO)
+	_piece(c,id,frame,p,mag,mod)
+	# Breastplate, sash, and a gem clasp that matches the large icon.
+	c.draw_set_transform(pin,0,mag)
+	c.draw_rect(Rect2(-3,2,8,4),dark)
+	c.draw_rect(Rect2(-3,2,7,2),fold)
+	c.draw_rect(Rect2(-3,2,2,1),light)
+	c.draw_rect(Rect2(3,2,2,2),trim)
+	c.draw_rect(Rect2(-3,5,8,1),trim)
+	c.draw_rect(Rect2(0,2,3,3),color)
+	c.draw_rect(Rect2(1,3,1,1),Color.WHITE)
+	if plate==3:
+		c.draw_rect(Rect2(1,2,1,3),Color("4ce9dd"))
+		c.draw_rect(Rect2(1,3,1,1),Color.WHITE)
+		c.draw_rect(Rect2(-1,6,5,1),Color("bb5731"))
+		_star(c,Vector2(1,3),maxf(0.,sin(t*4.))*2.8,Color("fffabd"))
+	c.draw_set_transform(Vector2.ZERO)
 
 func _hand(c:CanvasItem,hero:String,p:Vector2,aim:Vector2,swing:float,mode:int,charge:float,time:float,mag:float,metal:int) -> void:
 	var tool:String = A.TOOLS[A.HEROES.find(hero)]
@@ -99,8 +151,9 @@ func _hand(c:CanvasItem,hero:String,p:Vector2,aim:Vector2,swing:float,mode:int,c
 	if metal>0:
 		var hue:Color = Metals[metal]
 		var blink := pow(maxf(0.0,sin(time*4.4)),6.0)
-		c.draw_circle(light,(3.+blink+metal)*mag,Color(hue,0.085+blink*0.11))
-		_star(c,light,blink*(metal+1.)*mag,Color.WHITE)
+		var weight := 3.0 if metal==3 else (2.0 if metal>=2 else 1.0)
+		c.draw_circle(light,(3.+blink+weight)*mag,Color(hue,0.085+blink*0.11))
+		_star(c,light,blink*(weight+1.)*mag,Color.WHITE)
 	if charge>0:
 		var size := charge*(5.0+sin(time*14.0))
 		c.draw_circle(light,size*1.3,Color(1.,0.92,0.42,0.25))
@@ -142,8 +195,6 @@ func actor(c:CanvasItem,a:Dictionary,time:float) -> void:
 	if a.flash>0:
 		p -= aim*2.0*a.flash
 	var mod := Color.WHITE
-	if a.hero:
-		mod = [Color.WHITE,Color(0.83,1.13,1.37),Color(1.32,1.08,0.74)][a.get("plate",0)]
 	if a.slow>0:
 		mod = Color(0.7,1.3,1.8)
 	if a.flash>0.4:
@@ -152,6 +203,9 @@ func actor(c:CanvasItem,a:Dictionary,time:float) -> void:
 	if charge>0.0:
 		var tone:Color = a.tint if a.hero else Color("ff6245")
 		if a.hero and a.get("metal",0)>0: tone = Metals[a.metal]
+		elif a.get("element","")!="":
+			tone=Elements[a.element].color
+			_element(c,p+Vector2(0,8),a.element,t,1.,0.8)
 		_wisp(c,p,tone,charge,t,a.radius)
 		if a.hero: _seal(c,p,tone,charge,t)
 	if a.dodge>0:
@@ -163,11 +217,18 @@ func actor(c:CanvasItem,a:Dictionary,time:float) -> void:
 			_piece(c,kind,5,p-roll*i*7,scale,ghost,spin-i*0.47*side)
 		_piece(c,kind,5,p,scale,Color(1.30,1.45,1.55,0.84),spin)
 	else:
-		_piece(c,kind,frame,p,scale,mod)
-		if a.hero:
+		if not a.hero:
+			_piece(c,kind,frame,p,scale,mod)
+		else:
+			_dressed(c,kind,frame,p,scale,mod,a.get("plate",0),time)
 			_hand(c,kind,p,aim,swing,a.mode,charge,t,1.,a.get("metal",a.get("weapon",0)))
 			if a.get("parry",0.)>0.:
 				_guard(c,p,aim,t)
+	if a.hero and a.get("ailment_time",0.)>0.:
+		for i in 3:
+			var phase := t*4.+i*TAU/3.
+			var mote := p+Vector2(cos(phase)*17.,sin(phase)*11.)
+			_element(c,mote,a.ailment,t+i,minf(1.,a.ailment_time*4.),0.7)
 
 func _guard(c:CanvasItem,p:Vector2,aim:Vector2,t:float) -> void:
 	var gold := Color("ffe862")
@@ -262,14 +323,18 @@ func ground(c:CanvasItem,battle,time:float) -> void:
 		var p:Vector2 = mark.pos
 		var t:float = mark.progress
 		var r:float = mark.radius
+		var element:String = mark.get("element","")
 		var red := Color("ff3a44")
-		var hot := red.lerp(Color("ffcc74"),pow(t,3.))
+		var heat:Color = mark.color if element!="" else Color("ffcc74")
+		var hot := red.lerp(heat,pow(t,3.))
 		var flicker := absf(sin(time*14.0))
 		var edge := Color(hot,0.68+0.32*flicker)
 		var film := Color(red,0.11+0.19*t)
 		if mark.type=="circle":
 			c.draw_circle(p,r,film)
-			c.draw_circle(p,r*t,Color(hot,0.15))
+			c.draw_circle(p,r*t,Color(heat if element!="" else hot,0.15))
+			if element!="":
+				_element(c,p+Vector2(0,r*0.62),element,time,0.94,1.0)
 			c.draw_arc(p,r,0,TAU,64,Color("49152d"),3.0)
 			c.draw_arc(p,r,0,TAU,64,edge,1.55)
 			if t>0.01:
@@ -286,7 +351,9 @@ func ground(c:CanvasItem,battle,time:float) -> void:
 			for j in [-r,r]:
 				var offset:Vector2 = side*j
 				c.draw_line(p+offset,end+offset,edge,1.25)
-			c.draw_line(p,p+u*span*t,Color(hot,0.64),2.)
+			c.draw_line(p,p+u*span*t,Color(heat if element!="" else hot,0.64),2.)
+			if element!="" and span>24.:
+				_element(c,p+u*(span*0.76),element,time,0.94,0.78)
 			for j in range(0,int(span),30):
 				var tip:Vector2 = p+u*(j+fmod(time*38.,30.))
 				if tip.distance_to(p)<span:
@@ -358,6 +425,9 @@ func _pulse(c:CanvasItem,fx:Dictionary) -> void:
 		if parry:
 			_shard(c,edge,u,(19.+wave*8.)*a,3.,rim)
 			_star(c,edge,5.*a,light)
+			continue
+		if fx.get("element","")!="" and j%2==0:
+			_element(c,edge,fx.element,t,a,0.9)
 			continue
 		match fx.kind:
 			"frost":
@@ -483,6 +553,10 @@ func _beam(c:CanvasItem,fx:Dictionary) -> void:
 				var f := j/28.
 				spiral.append(p.lerp(tip,f)+shift*sin(f*TAU*1.8-t*TAU))
 			c.draw_polyline(spiral,light,1.7)
+	if fx.get("element","")!="":
+		for i in 4:
+			var f := fmod(t+float(i)/4.,1.)
+			_element(c,p.lerp(tip,f)+side*sin(f*TAU*1.5)*r*0.6,fx.element,t,a,0.85)
 	if r>=22.:
 		for j in 9:
 			var u := fmod(t+float(j)*0.197,1.0)
@@ -513,6 +587,12 @@ func _projectile(c:CanvasItem,shot:Dictionary,time:float) -> void:
 	if special or shot.weapon==3:
 		c.draw_line(tail,p,Color(hue,0.65*alpha),2.)
 		_star(c,tail,2.5,light)
+	if shot.get("element","")!="":
+		_element(c,p,shot.element,time,alpha,maxf(r/5.,0.95))
+		for j in 3:
+			var offset := side*sin(time*11.+j)*j
+			c.draw_circle(p-dir*(8.+j*4.)+offset,2.-j*0.5,Color(hue,alpha*(0.85-j*0.25)))
+		return
 	if shot.type=="arrow":
 		match shot.kind:
 			"frost":
@@ -612,3 +692,48 @@ func _slash(c:CanvasItem,fx:Dictionary) -> void:
 	if fx.kind=="rogue" or fx.weapon==2:
 		c.draw_arc(p,reach*0.56,start+(stop-start)*0.38,stop,26,light,1.8)
 	_star(c,p+Vector2.from_angle(stop)*reach,6.*a,Color(Color.WHITE,a))
+
+# Each floor's hazard uses one signature in the warning, flight and
+# aftereffect. Shapes also identify the element when hues look alike.
+func _element(c:CanvasItem,p:Vector2,element:String,t:float,a:float,size:float) -> void:
+	if a<=0. or element=="": return
+	var hue:Color = Elements[element].color
+	var core := Color(hue,a)
+	var light := Color(hue.lightened(0.65),a)
+	var rim := Color(Ink,a*0.83)
+	var pulse := sin(t*9.)
+	c.draw_set_transform(p.round(),0,Vector2.ONE*size)
+	c.draw_circle(Vector2.ZERO,8.+pulse,Color(hue,a*0.18))
+	match element:
+		"spore":
+			for j in 3:
+				var v := Vector2.from_angle(t*2.+j*TAU/3.)*2.9
+				c.draw_circle(v,3.6,rim)
+				c.draw_circle(v,2.7,core)
+				c.draw_circle(v-Vector2(0.6,0.6),1.,light)
+			c.draw_circle(Vector2.ZERO,1.2,light)
+		"fire":
+			var tip := Vector2(pulse*2.,-7.+pulse)
+			c.draw_line(Vector2.DOWN,tip,rim,5.)
+			c.draw_circle(Vector2.DOWN,5.7,rim)
+			c.draw_circle(Vector2.DOWN,4.7,Color("f6442c",a))
+			c.draw_line(Vector2.DOWN,tip,core,3.)
+			c.draw_line(Vector2(-2,1),Vector2(-4,-4),core,2.)
+			c.draw_circle(Vector2.DOWN*2.,2.7,core)
+			c.draw_circle(Vector2.DOWN*2.,1.4,light)
+		"tide":
+			var tip := Vector2(pulse,-6.)
+			c.draw_circle(Vector2.DOWN,5.5,rim)
+			c.draw_circle(Vector2.DOWN,4.5,Color("327ee7",a))
+			_shard(c,Vector2(0,-1),tip.normalized(),5.5,4.,core)
+			c.draw_arc(Vector2.DOWN,4.,0.4,3.3,8,core,2.)
+			c.draw_circle(Vector2(-1.8,1),1.2,light)
+		"star":
+			for j in 4:
+				var axis := Vector2.from_angle(j*TAU/4.+pulse*0.31)
+				c.draw_line(Vector2.ZERO,axis*6.,rim,4.)
+				c.draw_line(Vector2.ZERO,axis*5.,core,2.)
+			c.draw_circle(Vector2.ZERO,3.5,core)
+			_star(c,Vector2.ZERO,3.5,light)
+			c.draw_circle(Vector2.ZERO,1.7,light)
+	c.draw_set_transform(Vector2.ZERO)

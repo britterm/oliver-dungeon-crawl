@@ -4,6 +4,7 @@ const Profile = preload("res://core/profile.gd")
 const Run = preload("res://core/run.gd")
 const Roster = preload("res://combat/roster.gd")
 const Eco = preload("res://core/economy.gd")
+var input_buffer = Controls.new()
 var world = preload("res://ui/world.gd").new()
 var ui = preload("res://ui/interface.gd").new()
 var sound = preload("res://core/sound.gd").new()
@@ -19,6 +20,12 @@ var seed_override := 0
 var run
 var hero := "knight"
 var screen := "title"
+var focus_slot := "weapon"
+var focus_form := 0
+var market_tab := "supplies"
+var sale_page := ""
+var secret_pos := Vector2.ZERO
+var demo_pause := 0.0
 var return_to := "title"
 var ignore_click := false
 var ending := 0.0
@@ -66,8 +73,35 @@ func _lost_focus(_event=null):
 		Input.action_release("fire")
 		change("pause")
 
+func focus_item(slot:String,form:int):
+	focus_slot=slot
+	focus_form=form
+	note_time=0
+	ui.reset()
+
+func browse(tab:String):
+	market_tab=tab
+	var index:int=profile.heroes[hero].worn.weapon
+	if tab=="buy":
+		index=1
+		for form in range(1,Eco.GEAR.weapon.size()):
+			if form!=3 and profile.heroes[hero].gear.weapon[form]<0:
+				index=form
+				break
+	elif tab=="sell":
+		for slot in ["weapon","armor"]:
+			for form in profile.owned(hero,slot):
+				if form>0 and form!=profile.heroes[hero].worn[slot]:
+					focus_item(slot,form)
+					return
+	focus_item("weapon",index)
+
 func change(page:String):
+	if page=="map" and run and (run.hard or run.boss_only): return
+	if page=="portal" and (not run or not run.in_portal): return
+	if page in ["shop","sell"] and run and not run.in_portal: return
 	screen=page
+	input_buffer.reset()
 	ignore_click=true
 	ui.reset()
 	note_time=0
@@ -86,10 +120,10 @@ func tell(text:String):
 	note=text
 	note_time=2.1
 
-func start(first:int=1):
+func start(first:int=1,arena:bool=false):
 	if not profile.heroes[hero].open: return
 	var value:=seed_override if seed_override>0 else randi_range(100000,999999)
-	run=Run.new(profile,hero,411 if pilot else value,first)
+	run=Run.new(profile,hero,411 if pilot else value,first,arena)
 	if pilot:
 		demo_accumulator=0
 		pilot.setup(run,true) # Demonstrate the full-clear chest on the first floor.
@@ -104,13 +138,19 @@ func _input(e):
 	if not (e is InputEventMouseButton or e is InputEventKey) or not e.is_pressed() or e.is_echo(): return
 	sound.activated=true
 	if screen=="ending": return
+	if screen=="secret":
+		if e.is_action_pressed("pause"): action("back")
+		return
 	if pilot:
 		if e.is_action_pressed("pause") or screen=="summary" or e is InputEventMouseButton:
 			change("title")
 		return
 	if screen=="play":
+		input_buffer.capture(e)
 		if e.is_action_pressed("bag"): action("bag")
-		elif e.is_action_pressed("map"): action("map")
+		elif e.is_action_pressed("map"):
+			if run.hard: tell("Maps are disabled in hard mode.")
+			elif not run.boss_only: action("map")
 		elif e.is_action_pressed("pause"): action("pause")
 		elif e.is_action_pressed("drink"): action("drink")
 		return
@@ -133,7 +173,12 @@ func action(id:String):
 			match screen:
 				"controls","settings":change(return_to)
 				"levels":change("select")
-				"map","pause","bag":change("play")
+				"map","pause","bag","secret":change("play")
+				"confirm_sale":change(sale_page)
+				"portal":
+					run.resume_room()
+					change("play")
+				"shop","sell":change("portal" if run else "title")
 				"leave":change("pause")
 				_:change("title")
 		"controls","settings":
@@ -141,6 +186,8 @@ func action(id:String):
 			change(id)
 		"title","pause","bag","map","play","leave","select","shop","unlock","sell":
 			if id in ["sell","shop"] and not profile.heroes[hero].open: hero="knight"
+			if id=="bag":focus_item("weapon",profile.heroes[hero].worn.weapon)
+			if id=="sell":browse("supplies")
 			if id=="unlock":
 				for k in profile.heroes:
 					if not profile.heroes[k].open:
@@ -148,6 +195,7 @@ func action(id:String):
 						break
 			change(id)
 		"hero":
+			if run: return
 			hero=parts[1]
 			note_time=0
 		"demo":
@@ -160,8 +208,42 @@ func action(id:String):
 		"start":
 			if debug_mode: change("levels")
 			else: start()
-		"level":
-			if debug_mode and screen=="levels": start(int(parts[1]))
+		"level","arena":
+			if debug_mode and screen=="levels": start(int(parts[1]),parts[0]=="arena")
+		"proceed":
+			if screen!="portal" or not run.in_portal: return
+			change("play")
+			_step(0.0,{"proceed":true},false)
+		"browse":browse(parts[1])
+		"cycle":
+			if run: return
+			var ids:Array=profile.heroes.keys().filter(func(k):return profile.heroes[k].open)
+			hero=ids[posmod(ids.find(hero)+int(parts[1]),ids.size())]
+			browse(market_tab)
+		"inspect":focus_item(parts[1],int(parts[2]))
+		"buy":
+			if screen!="sell":return
+			var form:=int(parts[2])
+			var slot:String=parts[1]
+			if profile.buy(hero,slot,form):
+				sound.play("coin")
+				tell("Bought "+("a potion" if slot=="potion" else Eco.label(hero,slot,form))+".")
+				ui.reset()
+			else:tell("Check your coins and free slots.")
+		"offer":
+			if screen not in ["sell","bag"]:return
+			sale_page=screen
+			change("confirm_sale")
+		"sell_piece":
+			if screen!="confirm_sale":return
+			var before:int=profile.coins
+			if profile.sell_gear(hero,focus_slot,focus_form):
+				sound.play("coin")
+				if sale_page=="bag": focus_item(focus_slot,profile.heroes[hero].worn[focus_slot])
+				else: browse("sell")
+				change(sale_page)
+				tell("Sold for %d coins."%(profile.coins-before))
+			else:change(sale_page)
 		"trade":
 			var item:String=parts[1]
 			var count:int=int(parts[2])
@@ -176,6 +258,7 @@ func action(id:String):
 			else:tell("You need "+ui.quantity(Eco.price(hero)-profile.keys,"more key")+".")
 		"train":
 			if profile.train(hero,parts[1]):
+				if run: run.battle.update_stats(profile.stats(hero))
 				tell("Upgrade saved for "+hero.capitalize()+".")
 				sound.play("pickup")
 			else: tell("Collect more coins in the dungeon.")
@@ -191,7 +274,8 @@ func action(id:String):
 			else:tell("Health is full." if run.battle.player.hp>=run.battle.player.max_hp else "No potions left.")
 		"equip":
 			if profile.equip(hero,parts[1],int(parts[2])):
-				run.battle.update_stats(profile.stats(hero))
+				if run:run.battle.update_stats(profile.stats(hero))
+				ui.reset()
 				sound.play("pickup")
 		"temper":
 			if profile.temper(hero,parts[1]):
@@ -207,6 +291,19 @@ func action(id:String):
 			sound.play("coin")
 
 func _physics_process(dt):
+	if screen=="secret":
+		# Consume F on the same physics tick as ordinary dungeon interactions.
+		# Returning to play during _input would also use that press to re-enter.
+		if Input.is_action_just_pressed("interact"):
+			action("back")
+			return
+		var move:=Input.get_vector("west","east","north","south")
+		secret_pos=(secret_pos+move*dt*190).clamp(Vector2(181,262),Vector2(779,426))
+		return
+	if screen=="portal" and pilot:
+		demo_pause-=dt*(8 if Input.is_action_pressed("sprint") else 1)
+		if demo_pause<=0: action("proceed")
+		return
 	if screen!="play":return
 	if pilot:
 		# Same simulation, no changes to attributes or encounters. The demo's
@@ -218,7 +315,7 @@ func _physics_process(dt):
 			_step(1.0/30.0,pilot.command(run.battle),speed>1)
 		return
 	var aim:Vector2=world.get_local_mouse_position()-run.battle.player.pos
-	var cmd:=Controls.read(aim.normalized(),ignore_click)
+	var cmd:Dictionary=input_buffer.read(aim.normalized(),ignore_click,dt,run.battle.player.dodge_cd)
 	if not Input.is_action_pressed("fire"):ignore_click=false
 	_step(dt,cmd,false)
 
@@ -228,10 +325,16 @@ func _step(dt:float,cmd:Dictionary,fast:bool):
 		if e.type=="floor":
 			world.enter(run)
 			if pilot:pilot.setup(run)
-		elif e.type=="reward":tell("Relic chest at the boss gate!  [M]")
+		elif e.type=="portal":
+			demo_pause=2.6
+			change("portal")
+		elif e.type=="secret":
+			secret_pos=Vector2(480,413)
+			change("secret")
+		elif e.type=="reward":tell("Relic chest at the boss gate!"+("" if run.hard else "  [M]"))
 		else:
 			world.reaction(e)
-			if e.type=="pickup" and e.get("relic",false): tell(e.msg)
+			if e.type=="pickup" and e.get("relic",false): tell("Relic collected!   Check your bag  [Tab]")
 		if not fast:_sound_event(e)
 	world.advance(dt)
 	if run.result!="":
@@ -270,5 +373,5 @@ func _sound_event(e):
 			if e.boss:sound.play("key")
 			else:sound.play("down",randf_range(0.88,1.1))
 		"pickup":sound.play(e.kind if e.kind in ["coin","key"] else "pickup")
-		"floor","reward":sound.play("key")
+		"floor","reward","secret","portal":sound.play("key")
 		_:sound.play(e.type)
