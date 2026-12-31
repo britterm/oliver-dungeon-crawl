@@ -1,5 +1,14 @@
 # Capes & Catacombs release checklist
 
+## Practice destinations and attack warnings
+
+| Milestone | Depends on | Acceptance | Status |
+|---|---|---|---|
+| Jump to any encounter | Run, map, temporary profile | Start the enemy run with live rifts, all rooms across five floors, each gate, relic, secret, both boss phases, reports and endings. Preserve genuine interactions and protect saved games. | Passed |
+| Practice menu | Jump to any encounter | Show the selected seed's connected rooms, treasure and shortcuts. Return or retry on the keyboard. Start the camera on the hero. Support live waves in all 19 fifth-floor rooms. | Passed |
+| Attack forecasts | Combat geometry | Show precise, animated danger boundaries, timing, direction and elemental cues, including overlapping patterns and round lane caps. | Passed |
+| Verify and ship | All above | Exercise starts and retries, seed coverage, live encounters, user save isolation and rendered warnings in the Web build. Review the files for the Mac launcher and Pages. | Passed |
+
 ## Escape to the surface
 
 These changes supersede the previous final portal, elemental attacks and catalog size.

@@ -1,4 +1,5 @@
 extends Node
+const Practice = preload("res://core/practice.gd")
 const Controls = preload("res://core/controls.gd")
 const Profile = preload("res://core/profile.gd")
 const Run = preload("res://core/run.gd")
@@ -17,6 +18,12 @@ var blur_callback
 var inspect := false
 var debug_mode := false
 var seed_override := 0
+var practice_seed := 0
+var practice_floor := 1
+var practice_map: Run.Map
+var practice_service := false
+var practice_swarm := false
+var last_jump := ""
 var run
 var hero := "knight"
 var screen := "title"
@@ -98,7 +105,11 @@ func browse(tab:String):
 					return
 	focus_item("weapon",index)
 
+func _can_practice() -> bool:
+	return debug_mode and not pilot and profile.path.is_empty()
+
 func change(page:String):
+	if page in ["levels","rooms"] and not _can_practice(): return
 	if page=="map" and run and (run.hard or run.boss_only): return
 	if page=="portal" and (not run or not run.in_portal): return
 	if page in ["shop","sell"] and run and not run.in_portal: return
@@ -108,7 +119,16 @@ func change(page:String):
 	ui.reset()
 	note_time=0
 	Input.mouse_mode=Input.MOUSE_MODE_HIDDEN if page=="play" else Input.MOUSE_MODE_VISIBLE
-	if page=="title":
+	if page=="secret":
+		secret_pos=Vector2(480,413)
+		secret_move=Vector2.ZERO
+		secret_facing=Vector2.RIGHT
+	if page=="levels" and practice_seed==0:
+		practice_seed=seed_override if seed_override>0 else randi_range(100000,999999)
+	if page in ["title","levels"]:
+		practice_map=null
+		practice_service=false
+		last_jump=""
 		if pilot:
 			pilot=null
 			profile=spectator_profile
@@ -133,6 +153,19 @@ func start(first:int=1,arena:bool=false):
 	world.visible=true
 	change("play")
 
+func _jump(id:String):
+	if not _can_practice() or (screen not in ["levels","rooms"] and id!=last_jump): return
+	var parts:=id.split("/")
+	var kind:=parts[1]
+	var index:=int(parts[3]) if parts.size()>3 else 0
+	last_jump=id
+	practice_map=null
+	run=Run.new(profile,hero,practice_seed,int(parts[2]),kind in ["arena","fierce"])
+	var page:=Practice.prepare(run,kind,index)
+	world.enter(run)
+	world.visible=true
+	change(page)
+
 func _input(e):
 	if e is InputEventMouseMotion:
 		ui.mouse_nav()
@@ -141,6 +174,13 @@ func _input(e):
 	if screen=="play" and not pilot: input_buffer.capture(e)
 	if not e.is_pressed() or e.is_echo(): return
 	sound.activated=true
+	if e is InputEventKey and run and _can_practice() and not e.is_command_or_control_pressed():
+		if e.keycode==KEY_J:
+			action("practice")
+			return
+		if e.keycode==KEY_T and last_jump!="":
+			action("retry")
+			return
 	if screen=="ending": return
 	if screen=="secret":
 		if e.is_action_pressed("pause"): action("back")
@@ -176,12 +216,13 @@ func action(id:String):
 			match screen:
 				"controls","settings":change(return_to)
 				"levels":change("select")
+				"rooms":change("levels")
 				"map","pause","bag","secret":change("play")
 				"confirm_sale":change(sale_page)
 				"portal":
 					run.resume_room()
 					change("play")
-				"shop","sell":change("portal" if run else "title")
+				"shop","sell":change("portal" if run else ("levels" if practice_service else "title"))
 				"leave":change("pause")
 				_:change("title")
 		"controls","settings":
@@ -211,8 +252,33 @@ func action(id:String):
 		"start":
 			if debug_mode: change("levels")
 			else: start()
-		"level","arena":
-			if debug_mode and screen=="levels": start(int(parts[1]),parts[0]=="arena")
+		"practice":
+			if _can_practice(): change("levels")
+		"retry":
+			if run and last_jump!="": _jump(last_jump)
+		"jump": _jump(id)
+		"swarm":
+			if _can_practice() and screen=="rooms" and practice_floor==Run.FLOORS.size():
+				practice_swarm=not practice_swarm
+				ui.reset()
+				ui.selected="swarm"
+		"rooms","service","reroll","fund":
+			if not _can_practice() or screen!="levels": return
+			match parts[0]:
+				"rooms":
+					practice_floor=int(parts[1])
+					practice_swarm=false
+					practice_map=Run.Map.new()
+					practice_map.generate(practice_seed,practice_floor,profile.prefs.hard)
+					change("rooms")
+				"service":
+					practice_service=true
+					action(parts[1])
+				"reroll":
+					practice_seed=randi_range(100000,999999)
+				"fund":
+					profile.coins+=1000
+					sound.play("coin")
 		"proceed":
 			if screen!="portal" or not run.in_portal: return
 			change("play")
@@ -335,9 +401,6 @@ func _step(dt:float,cmd:Dictionary,fast:bool):
 			demo_pause=2.6
 			change("portal")
 		elif e.type=="secret":
-			secret_pos=Vector2(480,413)
-			secret_move=Vector2.ZERO
-			secret_facing=Vector2.RIGHT
 			change("secret")
 		elif e.type=="reward":tell("Relic chest at the boss gate!"+("" if run.hard else "  [M]"))
 		else:

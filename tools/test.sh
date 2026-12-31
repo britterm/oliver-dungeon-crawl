@@ -28,6 +28,7 @@ check art
 check combat
 check run "${SEEDS:-24}"
 check dungeon "${SEEDS:-128}"
+check practice
 check screens
 check pilots
 if [ "${1:-}" = "--all" ]; then

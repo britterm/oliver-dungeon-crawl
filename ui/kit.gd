@@ -135,6 +135,9 @@ func button(id:String,text:String,x,y,w,h:=39,primary:=false,active:=true):
 		diamond(x+w-14,y+h*0.5-1,4,fg)
 
 func diamond(x,y,d,col):
+	# A fading footstep can shrink below a pixel. At screen coordinates
+	# its area can round down to zero during polygon triangulation.
+	if d<0.5: return
 	draw_colored_polygon(PackedVector2Array([Vector2(x,y-d),Vector2(x+d,y),Vector2(x,y+d),Vector2(x-d,y)]),col)
 
 func wallet(x:=787,y:=18):

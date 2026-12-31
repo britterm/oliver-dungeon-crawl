@@ -373,46 +373,134 @@ func _star(c:CanvasItem,p:Vector2,r:float,hue:Color) -> void:
 	c.draw_line(p-Vector2(r,0),p+Vector2(r,0),hue,1.)
 	c.draw_line(p-Vector2(0,r),p+Vector2(0,r),hue,1.)
 
+# The crimson edge never moves. The pale sweep is a clock, so the
+# footprint stays readable from the first windup frame to the last.
+const DANGER := Color("ff425b")
+const EMBER := Color("ffb64d")
+const SCARLET := Color("4a102d")
+
 func ground(c:CanvasItem,battle,time:float) -> void:
+	# Lay down every translucent field before adding the sharp edges so
+	# neighboring explosions never paint their fill over another clock.
 	for mark in battle.warnings:
 		var p:Vector2 = mark.pos
-		var t:float = mark.progress
 		var r:float = mark.radius
-		var element:String = mark.get("element","")
-		var red := Color("ff3a44")
-		var heat:Color = mark.color if element!="" else Color("ffcc74")
-		var hot := red.lerp(heat,pow(t,3.))
-		var flicker := absf(sin(time*14.0))
-		var edge := Color(hot,0.68+0.32*flicker)
-		var film := Color(red,0.11+0.19*t)
+		var t:=clampf(mark.progress,0.0,1.0)
+		var tint:=Color(DANGER,0.15+0.13*t)
 		if mark.type=="circle":
-			c.draw_circle(p,r,film)
-			c.draw_circle(p,r*t,Color(heat if element!="" else hot,0.15))
-			if element!="":
-				_element(c,p+Vector2(0,r*0.62),element,time,0.94,1.0)
-			c.draw_arc(p,r,0,TAU,64,Color("49152d"),3.0)
-			c.draw_arc(p,r,0,TAU,64,edge,1.55)
-			if t>0.01:
-				c.draw_arc(p,r,-PI/2,TAU*t-PI/2,48,Color("fff09f"),2.15)
-			for j in 4:
-				var v := Vector2.from_angle(j*PI/2.0)
-				c.draw_line(p+v*(r+3),p+v*(r-4),edge,2.)
+			c.draw_circle(p,r,tint)
 		else:
-			var u:Vector2 = mark.dir
-			var span:float = mark.length
-			var end := p+u*span
-			var side := u.orthogonal()
-			c.draw_line(p,end,film,r*2.)
-			for j in [-r,r]:
-				var offset:Vector2 = side*j
-				c.draw_line(p+offset,end+offset,edge,1.25)
-			c.draw_line(p,p+u*span*t,Color(heat if element!="" else hot,0.64),2.)
-			if element!="" and span>24.:
-				_element(c,p+u*(span*0.76),element,time,0.94,0.78)
-			for j in range(0,int(span),30):
-				var tip:Vector2 = p+u*(j+fmod(time*38.,30.))
-				if tip.distance_to(p)<span:
-					c.draw_polyline(PackedVector2Array([tip-u*4.+side*3.,tip,tip-u*4.-side*3.]),edge,1.)
+			var end:Vector2=p+mark.dir*mark.length
+			c.draw_line(p,end,tint,r*2.0)
+			# Combat measures distance to the whole segment, including
+			# both endpoints. Complete its two semicircular caps.
+			var angle:float=mark.dir.angle()
+			c.draw_arc(end,r*0.5,angle-PI/2,angle+PI/2,13,tint,r)
+			c.draw_arc(p,r*0.5,angle+PI/2,angle+3*PI/2,13,tint,r)
+	for mark in battle.warnings:
+		var t:=clampf(mark.progress,0.0,1.0)
+		var element:String=mark.get("element","")
+		var hue:Color=EMBER if element.is_empty() else Elements[element].color
+		var flare:=smoothstep(0.78,1.0,t)
+		var light:=hue.lightened(0.24+0.6*flare)
+		var rim:=DANGER.lerp(Color("ff9170"),flare)
+		if mark.type=="circle":
+			_warning_circle(c,mark.pos,mark.radius,t,rim,hue,light)
+			if not element.is_empty():
+				_element(c,mark.pos+Vector2(0,mark.radius*0.51),element,time,1.0,0.97)
+		else:
+			_warning_lane(c,mark,t,rim,hue,light)
+			if not element.is_empty() and mark.length>=36.0:
+				_element(c,mark.pos+mark.dir*(mark.length*0.76),element,time,1.0,minf(1.0,mark.radius/9.0))
+
+func _warning_circle(c:CanvasItem,p:Vector2,r:float,t:float,rim:Color,hue:Color,light:Color) -> void:
+	var start:=-PI*0.5
+	var end:=start+TAU*t
+	var large:=r>=39.0
+	var sides:=64 if large else 36
+	# A turning compass rose on the floor, with a gap around the rim.
+	# Small circles use four points, leaving room for actors and loot.
+	var points:=8 if large else 4
+	var rose:=PackedVector2Array()
+	for i in points*2:
+		var angle:=t*0.76+i*PI/float(points)
+		var reach:=0.72 if i%2==0 else 0.34
+		rose.append(p+Vector2.from_angle(angle)*r*reach)
+	rose.append(rose[0])
+	c.draw_polyline(rose,Color(hue,0.38+0.20*t),1.25)
+	c.draw_arc(p,r-5.0,0,TAU,sides,Color(hue,0.52),1.0)
+	# Light travels outward from the center, reaching the border at impact.
+	var charge:=r*t
+	if charge>1.0:
+		c.draw_circle(p,charge,Color(hue,0.10+0.08*t))
+		c.draw_arc(p,charge,0,TAU,sides,Color(light,0.44),1.5)
+	c.draw_arc(p,r-2.5,0,TAU,sides,Color(DANGER,0.35),5.0)
+	c.draw_arc(p,r,0,TAU,sides,SCARLET,4.0)
+	c.draw_arc(p,r,0,TAU,sides,rim,1.8)
+	if t>0.001:
+		c.draw_arc(p,r,start,end,maxi(3,ceili(sides*t)),light,2.3)
+	for j in 4:
+		var axis:=Vector2.from_angle(start+j*PI/2)
+		var point:=p+axis*(r-5.0)
+		var col:=light if j*0.25<=t else rim
+		_shard(c,point,-axis,6.5 if large else 4.5,3.0,col)
+		if large:
+			var rune:=p+axis.rotated(PI/4.0)*(r-5.0)
+			c.draw_rect(Rect2(rune.round()-Vector2.ONE*2,Vector2.ONE*4),SCARLET)
+			c.draw_rect(Rect2(rune.round()-Vector2.ONE,Vector2.ONE*2),light)
+	# The clock hand leaves a short hot tail on the rim.
+	var cursor:=p+Vector2.from_angle(end)*r
+	if t>0.015:
+		c.draw_arc(p,r,maxf(start,end-0.42),end,9,Color(light,0.42),5.)
+	c.draw_circle(cursor,4.5,Color(hue,0.5))
+	_star(c,cursor,4.5,Color.WHITE)
+
+# A capsule's center line runs from (0, 0) to (length, 0). Rotate into
+# world space once when drawing, including for diagonal volleys.
+func _lane_outline(length:float,r:float) -> PackedVector2Array:
+	var outline:=PackedVector2Array()
+	var steps:=8 if r<=6.0 else 12
+	for i in steps+1:
+		outline.append(Vector2(length,0)+Vector2.from_angle(-PI/2+i*PI/steps)*r)
+	for i in steps+1:
+		outline.append(Vector2.from_angle(PI/2+i*PI/steps)*r)
+	outline.append(outline[0])
+	return outline
+
+func _warning_lane(c:CanvasItem,mark:Dictionary,t:float,rim:Color,hue:Color,light:Color) -> void:
+	var r:float=mark.radius
+	var span:float=mark.length
+	var thin:=r<=6.0
+	var tip:=Vector2(span,0)
+	var head:=tip*t
+	var outline:=_lane_outline(span,r)
+	c.draw_set_transform(mark.pos,mark.dir.angle())
+	c.draw_polyline(outline,SCARLET,3.3)
+	c.draw_polyline(outline,rim,1.4 if thin else 1.9)
+	if span>1.0:
+		# The two rails fill to an advancing point. Thin projectile paths
+		# share one central trail to keep fifteen-way volleys legible.
+		if head.x>0.5:
+			c.draw_line(Vector2.ZERO,head,Color(hue,0.21),r*1.65)
+			if thin:
+				c.draw_line(Vector2.ZERO,head,Color(light,0.80),1.2)
+			else:
+				for side in [-1,1]:
+					var rail:=Vector2(0,side*(r-3.0))
+					c.draw_line(rail,rail+head,Color(light,0.90),1.8)
+		var stride:=44.0 if thin else 36.0
+		var x:=6.0+stride*fposmod(t*1.75,1.0)
+		var h:=minf(r*0.57,8.0)
+		while x<span:
+			var chevron:=PackedVector2Array([Vector2(x-h,-h),Vector2(x,0),Vector2(x-h,h)])
+			c.draw_polyline(chevron,Color(light,0.86),1.45 if thin else 2.0)
+			x+=stride
+		if not thin and span>r*2.0:
+			# Faceted arrowheads mark the end of a dash or beam.
+			_shard(c,tip,Vector2.RIGHT,r*0.75,r*0.39,light)
+		c.draw_circle(head,minf(5.,r*0.72),Color(hue,0.46))
+		_star(c,head,minf(5.,r*0.72),Color.WHITE)
+	c.draw_set_transform(Vector2.ZERO)
 
 func air(c:CanvasItem,battle,time:float) -> void:
 	for fx in battle.effects:

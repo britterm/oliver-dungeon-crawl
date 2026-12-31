@@ -1,4 +1,4 @@
-extends "res://ui/kit.gd"
+extends "res://ui/practice.gd"
 
 func title():
 	var x:=195
@@ -80,22 +80,9 @@ func heroes():
 	elif shop and h.open:
 		button("select","Choose hero",538,462,382,41,true)
 	elif h.open:
-		button("start","Choose floor" if game.debug_mode else "Enter the dungeon",538,462,382,41,true)
+		button("start","Practice menu" if game.debug_mode else "Enter the dungeon",538,462,382,41,true)
 	else:
 		button("open","Unlock for %d keys"%Eco.price(hero),538,462,382,41,true)
-
-func levels():
-	header("Practice")
-	label("Explore a floor",333,103,28,MINT)
-	label("Fight a boss",672,103,28,ROSE)
-	for i in Floors.size():
-		var y:=139+60*i
-		var spec:Dictionary=Floors[i]
-		button("level/%d"%(i+1),"%d    /    %s"%[i+1,spec.name],151,y,357,45,i==0)
-		button("arena/%d"%(i+1),Data.MONSTERS[spec.boss].title,540,y,276,45)
-		Icon.icon(self,"crown",Vector2(575,y+22),1.1)
-	button("back","Back",172,461,160,41)
-	label(hero.capitalize()+"    /    "+("Hard" if p.prefs.hard else "Normal"),583,482,27,GOLD)
 
 func settings():
 	panel(223,24,514,490)
@@ -145,7 +132,7 @@ func controls():
 		button("demo","Watch a run",496,438,234,40)
 
 func pause():
-	panel(305,55,350,430)
+	panel(305,55,350,459 if game.debug_mode else 430)
 	label("Paused",480,98,48)
 	txt("Seed  %d"%run.run_seed,480,139,16,FAINT,true)
 	button("play","Resume",348,170,264,46,true)
@@ -155,6 +142,9 @@ func pause():
 	button("controls","How to play",348,286,264)
 	button("settings","Settings",348,340,264)
 	button("leave","End run",348,409,264)
+	if game.debug_mode:
+		button("practice","Practice [J]",330,463,153,34)
+		button("retry","Retry [T]",494,463,136,34,false,game.last_jump!="")
 
 func leave():
 	panel(231,145,498,250)
@@ -192,7 +182,7 @@ func summary():
 	var kept:=Eco.label(hero,"weapon",h.worn.weapon)+"   /   "+Eco.label(hero,"armor",h.worn.armor)
 	txt(kept+"   /   "+quantity(h.potion,"potion"),480,370,16,TEXT,true)
 	button("title","Main menu",221,414,246,48)
-	button("start","Play again",493,414,246,48,true)
+	button("start","Practice" if game.debug_mode else "Play again",493,414,246,48,true)
 	wallet()
 
 func floor_report():

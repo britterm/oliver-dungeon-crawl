@@ -4,9 +4,22 @@ static func publish(game):
 	var d:={"debug":game.debug_mode,"hard":game.profile.prefs.hard,"screen":game.screen,"hero":game.hero,"coins":game.profile.coins,"keys":game.profile.keys,
 		"auto":game.profile.prefs.auto,"music":game.profile.prefs.music,"mute":game.profile.prefs.mute,
 		"gear":game.profile.heroes[game.hero],"demo":game.pilot!=null,"track":game.sound.current}
+	if game.debug_mode:
+		d.practiceSeed=game.practice_seed
+		d.jump=game.last_jump
+		if game.screen in ["levels","rooms"]:
+			d.picks={}
+			for zone in game.ui.zones:
+				var pos:Vector2=zone.r.get_center()
+				d.picks[zone.id]=[pos.x,pos.y]
 	var run=game.run
 	if run:
 		var a:Dictionary=run.battle.player
+		var marks:Array=run.battle.warnings
+		var warning:Dictionary={} if marks.is_empty() else marks[0]
+		d.merge({"warningCount":marks.size(),"warningProgress":warning.get("progress",0.0),
+			"warningKind":warning.get("type",""),"warningElement":warning.get("element",""),
+			"room":run.room,"bossMax":run.battle.boss.max_hp})
 		if game.screen=="secret":
 			d.merge({"secretX":game.secret_pos.x,"secretY":game.secret_pos.y,
 				"walking":not game.secret_move.is_zero_approx(),"facing":game.secret_facing.x})

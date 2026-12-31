@@ -6,7 +6,17 @@
 
 A five-floor fantasy adventure designed by Oliver. Start with a Knight, Archer or Mage. Hunt for three gate keys on each floor, challenge five bosses and recruit nine more heroes.
 
-**[Practice any floor or boss](https://britterm.github.io/oliver-dungeon-crawl/?debug=true)** — Pick Play, choose any of the twelve heroes, then select a floor or jump straight into a sealed boss arena. Choose the full fifth floor to practice the escape. Boss-only practice ends in the arena. Practice starts with fresh equipment. All progress and settings in this mode disappear on reload. Your usual save stays untouched. Use [local practice](http://127.0.0.1:8731/?debug=true) while the launcher is running.
+## Practice without saving
+
+[Open the practice version](https://britterm.github.io/oliver-dungeon-crawl/?debug=true) or [practice on this Mac](http://127.0.0.1:8731/?debug=true) while the launcher is running. Choose **Play**, pick any of the twelve heroes, then open **Practice menu**.
+
+- **Enemy run** starts in the Star Eater’s lair with the boss defeated, the key collected and the first wave arriving. Follow the arrows to the entrance. To rehearse one stretch, open **Rooms** on floor 5, turn **Enemy run** on, then select any room. Each start begins a fresh wave there.
+- Pick a **floor name** for a full crawl. **Rooms** shows the connections, treasure, key carriers and gates for that layout. Choose a room to start inside it with earlier gates open. A gate shortcut gives you the right key to test F. **Relic chest** sets up a full clear with the boss alive.
+- Choose a **boss name** for a sealed duel or **Half HP** for its second phase. A duel ends in the arena. To continue the crawl after a boss, pick the **Boss** tile on the room diagram instead.
+- Jump straight to the **Secret room**, any portal report, either ending, the shop or upgrades. **+1000 coins** funds purchases in practice. Reports count only what happened during the shortcut and subsequent play.
+- During practice press **J** to leave the current run for the menu or **T** to retry your last start on the same layout. **New layout** rolls a fresh seed. Set a specific starting seed with [debug=true&seed=411](https://britterm.github.io/oliver-dungeon-crawl/?debug=true&seed=411).
+
+Your practice wallet, gear, upgrades and settings last until you reload the page. The regular save stays untouched. Hard mode still hides the maps while playing.
 
 ## Play on this Mac
 
@@ -50,7 +60,7 @@ For a demonstration, choose **How to play → Watch a run** from the title scree
 
 Arrows and other projectiles fade at the end of their range. Pushing or pulling a monster interrupts its attack. Bosses resist displacement. Red sword halos raise damage, green hearts raise health and blue arrows raise speed. Each boost is 50%. Heroes and ordinary enemies heal in battle. Bosses heal only outside the arena. Walk back across the dotted threshold to retreat.
 
-Look for an **!** when a monster spots you and calls nearby allies. They can follow you through open doors and around corners. Only certain boss attacks carry elements. Ordinary enemies, reinforcements and King Ribbit use physical attacks. Watch for colored warnings on these boss moves.
+Look for an **!** when a monster spots you and calls nearby allies. They can follow you through open doors and around corners. Only certain boss attacks carry elements. Ordinary enemies, reinforcements and King Ribbit use physical attacks. A red outline marks each attack’s footprint. On circles, the spark travels around the rim as the inner ring expands. In lanes, chevrons show the direction and the bright trail fills toward the tip. Dodge before the sweep finishes. Colored symbols warn of these elemental moves.
 
 | Boss move | Element | On hit |
 | --- | --- | --- |
@@ -117,16 +127,18 @@ For browser regression tests, run the local server and use a separate terminal w
 ```sh
 npm install --no-save --package-lock=false playwright@1.51.1
 node tests/web.cjs
+node tests/practice.cjs --elements
 node tests/portal.cjs
 ```
 
-For web.cjs use `--quick` to skip the long demo or `--demo-only` for the five-floor playback. The separate portal test plays a real-time duel with King Ribbit and tries the post-fight options. Screenshots go to output/playwright/. Use GAME_URL for another game server. Adding `?seed=411` to the URL repeats a layout. Adding `inspect=1` publishes a read-only snapshot of game state for local test assertions. The game never sends it anywhere.
+For web.cjs use `--quick` to skip the long demo or `--demo-only` for the five-floor playback. The practice test checks room choices, enemy waves, retries, reports and isolated progress. The optional `--elements` flag captures all four elemental warnings. The separate portal test plays a real-time duel with King Ribbit and tries the post-fight options. Screenshots go to output/playwright/. Use GAME_URL for another game server. Adding `?seed=411` to the URL repeats a layout. Adding `inspect=1` publishes a read-only snapshot of game state for local test assertions. The game never sends it anywhere.
 
 ## Editing
 
 - [release checklist](BACKLOG.md), [contributor guide](AGENTS.md) and [credits](assets/CREDITS.md).
 - combat/roster.gd defines hero and enemy stats, abilities, regeneration, dodge and halo tuning. combat/bosses.gd defines attack choices and patterns. combat/relics.gd defines all the weapon effects.
 - dungeon/settings.gd controls room counts, pack sizes, themes and routes. Regenerate art with Godot’s headless script option on dungeon/forge.gd and art/bake.gd, then reimport.
+- core/practice.gd sets up a fresh, temporary run for each choice in ui/practice.gd. art/sprites.gd draws the combat warnings.
 - core/economy.gd defines prices, gear, duplicates, potion healing and loot weights. core/armor.gd defines armor bonuses. core/profile.gd stores versioned JSON under user:// with a backup and an immediate localStorage mirror on Web.
 - The [Godot notices](assets/engine-license.txt) and both font licenses ship with the export. Sound effects use short synthesized transients. The four original instrumental tracks and the cover are documented in the credits.
 

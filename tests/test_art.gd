@@ -16,9 +16,42 @@ class Harness:
 	extends Node2D
 	const A:=preload("res://art/layout.gd")
 	const Icons:=preload("res://ui/item_icons.gd")
+	const Bosses:=preload("res://combat/bosses.gd")
 	var count:=0
+
+	func _warnings(sprites:Probe) -> void:
+		# Use the strike's own distance test to check every point on both
+		# end caps, plus the full extents of a clipped, narrow and wide lane.
+		for size in [Vector2(1,5),Vector2(99,6),Vector2(285,31)]:
+			var span:float=size.x
+			var radius:float=size.y
+			var outline:=sprites._lane_outline(span,radius)
+			assert(outline[0]==outline[-1])
+			var bounds:=Rect2()
+			for point in outline:
+				var closest:=Geometry2D.get_closest_point_to_segment(point,Vector2.ZERO,Vector2.RIGHT*span)
+				assert(is_equal_approx(point.distance_to(closest),radius))
+				bounds=bounds.expand(point)
+			assert(bounds.is_equal_approx(Rect2(-radius,-radius,span+2*radius,2*radius)))
+		# Exercise the densest volley, overlapping circles and clipped lines
+		# together. The warning dictionaries are shared with the live fight.
+		var enemy:={"pos":Vector2(320,180),"aim":Vector2.RIGHT,"tint":Color.RED}
+		var marks:=[Bosses.circle(enemy,enemy.pos,86.),Bosses.circle(enemy,Vector2(390,190),24.),
+			Bosses.line(enemy,Vector2.LEFT,285.,31.),Bosses.line(enemy,Vector2.UP,1.,5.)]
+		for i in 15:
+			var shot:=Bosses.line(enemy,Vector2.from_angle(i*TAU/15.),268.,6.,117.)
+			shot.element="spore"
+			marks.append(shot)
+		for t in [0.,0.5,0.99,1.]:
+			for mark in marks:
+				mark.progress=t
+			var before:=marks.duplicate(true)
+			sprites.ground(self,{"warnings":marks},1.1)
+			assert(marks==before)
+
 	func _draw():
 		var sprites:=Probe.new()
+		_warnings(sprites)
 		var img:=Icons.Goods.get_image()
 		assert(img.get_size()==A.GOODS)
 		var keys:={}
@@ -76,7 +109,7 @@ class Harness:
 					count+=1
 		assert(keys.size()==435)
 		assert(count==1080)
-		print("PASS %d icons and %d animated combinations with grounded casts"%[keys.size(),count])
+		print("PASS %d icons, %d animated combinations with grounded casts, and attack warning geometry"%[keys.size(),count])
 		get_tree().quit()
 func _initialize():
 	root.add_child(Harness.new())

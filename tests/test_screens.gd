@@ -10,7 +10,7 @@ func _exercise():
 	root.add_child(g)
 	g.set_physics_process(false)
 	await process_frame
-	for screen in ["title","select","unlock","shop","sell","levels","controls","settings"]:
+	for screen in ["title","select","unlock","shop","sell","controls","settings"]:
 		g.change(screen)
 		await process_frame
 		await process_frame
@@ -118,5 +118,57 @@ func _exercise():
 	g._step(0.02,{},false)
 	g.change("portal")
 	assert(g.run.result=="defeat" and g.screen!="portal")
+	g.change("title")
+	g.action("practice")
+	g.action("jump/escape/5")
+	assert(g.screen=="title" and not g.run)
+	# Synthetic shortcuts activate audio. Keep this headless UI test silent.
+	g.profile.prefs.mute=true
+	g.debug_mode=true
+	g.seed_override=411
+	g.action("start")
+	assert(g.screen=="levels" and g.practice_seed==411)
+	var key:=InputEventKey.new()
+	key.pressed=true
+	for level in range(1,6):
+		await process_frame
+		await process_frame
+		assert(g.ui.zones.any(func(z):return z.id=="jump/arena/%d"%level))
+		g.action("rooms/%d"%level)
+		await process_frame
+		await process_frame
+		var spots:Array=g.ui.zones.filter(func(z):return z.id.begins_with("jump/room/"))
+		assert(spots.size()==g.Run.FLOORS[level-1].rooms)
+		for spot in spots:
+			for other in spots:
+				assert(spot.id==other.id or not spot.r.intersects(other.r))
+		var layout:Array=g.practice_map.rooms.duplicate()
+		g.ui.click(spots[2].r.get_center())
+		assert(g.screen=="play" and g.run.room==2 and g.run.map.rooms==layout)
+		assert(g.world.camera==g.run.battle.player.pos)
+		var first=g.run
+		key.keycode=KEY_T
+		g._input(key)
+		assert(g.run!=first and g.run.room==2 and g.run.map.rooms==layout)
+		key.keycode=KEY_J
+		g._input(key)
+		assert(g.screen=="levels" and not g.run and not g.world.visible)
+	g.action("jump/secret/1")
+	assert(g.screen=="secret" and g.secret_pos==Vector2(480,413))
+	g.action("practice")
+	g.action("jump/escape/5")
+	assert(g.screen=="play" and g.run.escaping and g.run.rifts.size()>0)
+	g.action("pause")
+	g.action("retry")
+	assert(g.screen=="play" and g.run.escaping)
+	g.action("practice")
+	g.action("fund")
+	g.action("service/sell")
+	assert(g.screen=="sell")
+	g.action("back")
+	assert(g.screen=="levels")
+	g.action("reroll")
+	assert(g.practice_seed!=411)
+	print("PASS practice navigation, room previews, camera, retries, enemy run and debug guard")
 	print("PASS all screens, gear exchange, return portal, hard map lock and secrets")
 	quit()

@@ -22,7 +22,7 @@ func enter(session):
 	fading.clear()
 	trauma=0
 	scenery.setup(run.map,run.level,run.run_seed)
-	camera=run.map.start
+	camera=run.battle.player.pos
 	scale=Vector2(1.5,1.5)
 	advance(0.0)
 

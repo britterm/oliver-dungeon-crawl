@@ -317,7 +317,8 @@ mkdirSync(folder,{recursive:true})
           await up('Shift');await up('w')
           console.log('PASS two-key dodge north with W held and Shift re-pressed')
         }
-        await page.waitForTimeout(920);await shot('practice-'+level)
+        await wait(()=>oliverState.warningCount>0 && oliverState.warningProgress>=0.3)
+        await shot('practice-'+level)
         await key('Escape');await screen('pause');await click(480,428);await screen('leave')
         await click(590,340);await screen('title')
       }

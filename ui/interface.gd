@@ -17,6 +17,7 @@ func _draw():
 		"secret":Secret.paint(self,game.secret_pos,game.secret_move,game.secret_facing)
 		"confirm_sale":confirm_sale()
 		"levels":levels()
+		"rooms":rooms()
 		"settings":settings()
 		"controls":controls()
 		"pause":pause()
