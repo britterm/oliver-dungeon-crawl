@@ -14,7 +14,7 @@ func _draw():
 		"select","unlock","shop":heroes()
 		"sell":market()
 		"portal":floor_report()
-		"secret":Secret.paint(self,game.secret_pos)
+		"secret":Secret.paint(self,game.secret_pos,game.secret_move,game.secret_facing)
 		"confirm_sale":confirm_sale()
 		"levels":levels()
 		"settings":settings()
@@ -64,9 +64,12 @@ func hud():
 		txt("%d / %d"%[ceili(b.hp),b.max_hp],604,34,15,TEXT,true)
 		bar(302,52,356,10,b.hp/b.max_hp,Color("de4963"))
 	else:
-		slab(Rect2(337,11,286,60),Color("111229ce"))
-		txt("%d    /    %s"%[run.level,Floors[run.level-1].name],480,30,26,LIGHT,true,true,5)
-		txt(run.objective(),480,55,15,GOLD,true,false,4)
+		if run.escaping:
+			_escape_hud(a.pos)
+		else:
+			slab(Rect2(337,11,286,60),Color("111229ce"))
+			txt("%d    /    %s"%[run.level,Floors[run.level-1].name],480,30,26,LIGHT,true,true,5)
+			txt(run.objective(),480,55,15,GOLD,true,false,4)
 		if not run.hard and not run.boss_only:
 			panel(804,62,140,98,Color("14152ee8"))
 			_chart(Vector2(809,67),1.0,false)
@@ -99,12 +102,14 @@ func hud():
 		label(("" if target.get("locked",false) else "[F]   ")+target.hint,480,383,23,GOLD)
 	elif run.clock<8 and run.room==0:
 		panel(251,476,457,49,Color("15152fe0"))
-		txt("WASD   Move      Shift   Sprint      Space   Dodge",478,489,15,LIGHT,true,false,5)
+		txt("Shift   Sprint     Tap Shift again or Space   Dodge",478,489,15,LIGHT,true,false,5)
 		txt("F   Open chest      Click   Attack      Hold Q to charge",478,513,14,FAINT,true,false,5)
+	elif run.escaping:
+		txt("Dodge the pink rifts. Follow the gold arrows.",480,504,16,GOLD,true,false,4)
 	elif run.has_key and not sim.in_boss:
-		var exit_pos:Vector2=(run.map.exit-game.world.focus)*1.5
+		var exit_pos:Vector2=(run.portal_pos()-game.world.focus)*1.5
 		if not Rect2(45,70,870,390).has_point(exit_pos):
-			txt("Portal  "+_compass(run.map.exit-a.pos),480,504,17,GOLD,true,false,4)
+			txt("Portal  "+_compass(run.portal_pos()-a.pos),480,504,17,GOLD,true,false,4)
 	elif run.clock<28:
 		txt("Right click   Parry      /      Esc   Pause & controls",480,505,14,FAINT,true,false,4)
 	if not run.boss_only and run.clock<2.6 and run.level>1 and run.room==0:
@@ -116,6 +121,25 @@ func hud():
 		draw_line(point+vdir*3,point+vdir*10,INK,4)
 		draw_line(point+vdir*4,point+vdir*9,GOLD if Input.is_action_pressed("second") else LIGHT,2)
 	box(point.x-1,point.y-1,3,3,GOLD)
+
+func _escape_hud(pos:Vector2):
+	panel(302,15,356,62,Color("28172f"),Color("f67591"))
+	label("ESCAPE    /    "+elapsed(run.floor_stats.escape_time),480,33,26,Color("ff96a8"))
+	var goal:Vector2=run.portal_pos() if run.has_key else run.battle.boss.pos
+	var near:bool=pos.distance_to(goal)<53 and run.map.clear(pos,goal)
+	var hint:="Return to the starting room" if run.has_key else "Grab the Star Eater’s key"
+	if near:hint="Use F to reach the surface" if run.has_key else "Take the key with F"
+	txt(hint,480,57,16,GOLD,true)
+	if near: return
+	# Guide around walls, including in hard mode without a map.
+	var dir:Vector2=run.escape_direction()
+	if dir.is_zero_approx(): return
+	var side:=dir.orthogonal()
+	for i in 2:
+		var tip:Vector2=(pos-game.world.focus)*1.5+dir*(64+4*sin(t*6)-i*11)
+		var arrow:=PackedVector2Array([tip-dir*7-side*8,tip,tip-dir*7+side*8])
+		draw_polyline(arrow,INK,7)
+		draw_polyline(arrow,GOLD if i==0 else Color("f1994a"),3)
 
 func _compass(v:Vector2)->String:
 	return ["east","southeast","south","southwest","west","northwest","north","northeast"][posmod(roundi(v.angle()/(PI/4)),8)]

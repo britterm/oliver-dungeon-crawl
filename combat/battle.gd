@@ -18,12 +18,14 @@ var warnings := []
 var shots := []
 var effects := []
 var pattern_rng := RandomNumberGenerator.new()
+var _hard := false
 var _serial := 0
 var _near := []
 
 func setup(dungeon, floor_number: int, hero: String, stats: Dictionary, hard := false) -> void:
 	map = dungeon
 	level = floor_number
+	_hard = hard
 	pattern_rng.seed = hash([map.start, map.boss_room.position, level])
 	_serial = 0
 	in_boss = false
@@ -47,33 +49,43 @@ func setup(dungeon, floor_number: int, hero: String, stats: Dictionary, hard := 
 	update_stats(stats)
 	player.hp = player.max_hp
 	for spawn in map.spawns:
-		var spec: Dictionary = Data.MONSTERS[spawn.kind]
-		var is_boss: bool = spec.role == "boss"
-		var radius := 17.0 if is_boss else (12.0 if spec.role == "smash" else 9.0)
-		var mob := _actor(spawn.kind, spawn.pos, radius, spec)
-		mob.boss = is_boss
-		mob.gate = spawn.get("gate", -1)
-		if not is_boss:
-			mob.halos = spawn.get("halos", []).duplicate()
-			if mob.halos.is_empty() and spawn.get("halo", "") != "":
-				mob.halos.append(spawn.halo)
-			if not mob.halos.is_empty():
-				mob.halo = mob.halos[0]
-		if "blue" in mob.halos:
-			mob.speed *= Data.HALO_POWER
-		if "red" in mob.halos:
-			mob.damage *= Data.HALO_POWER
-		var hp: float = spec.hp * (1.25 if hard else 1.0)
-		if "green" in mob.halos:
-			hp *= Data.HALO_POWER
-		mob.merge({
-			"hp":hp, "max_hp":hp, "plan":[], "timer":0.0, "recovery":0.0,
-			"intent":0, "pattern":-1, "awake":false, "alert_cd":0.0, "steer":Vector2.ZERO,
-			"steer_cd":0.0, "rest":0.30 + (_serial % 5) * 0.07
-		})
-		if is_boss:
-			boss = mob
-		enemies.append(mob)
+		_spawn(spawn)
+
+func spawn_pursuer(kind:String, pos:Vector2) -> Dictionary:
+	var mob:=_spawn({"kind":kind, "pos":pos})
+	mob.awake=true
+	mob.pursuer=true
+	return mob
+
+func _spawn(spawn:Dictionary) -> Dictionary:
+	var spec: Dictionary = Data.MONSTERS[spawn.kind]
+	var is_boss: bool = spec.role == "boss"
+	var radius := 17.0 if is_boss else (12.0 if spec.role == "smash" else 9.0)
+	var mob := _actor(spawn.kind, spawn.pos, radius, spec)
+	mob.boss = is_boss
+	mob.gate = spawn.get("gate", -1)
+	if not is_boss:
+		mob.halos = spawn.get("halos", []).duplicate()
+		if mob.halos.is_empty() and spawn.get("halo", "") != "":
+			mob.halos.append(spawn.halo)
+		if not mob.halos.is_empty():
+			mob.halo = mob.halos[0]
+	if "blue" in mob.halos:
+		mob.speed *= Data.HALO_POWER
+	if "red" in mob.halos:
+		mob.damage *= Data.HALO_POWER
+	var hp: float = spec.hp * (1.25 if _hard else 1.0)
+	if "green" in mob.halos:
+		hp *= Data.HALO_POWER
+	mob.merge({
+		"hp":hp, "max_hp":hp, "plan":[], "timer":0.0, "recovery":0.0,
+		"intent":0, "pattern":-1, "awake":false, "alert_cd":0.0, "steer":Vector2.ZERO,
+		"steer_cd":0.0, "rest":0.30 + (_serial % 5) * 0.07
+	})
+	if is_boss:
+		boss = mob
+	enemies.append(mob)
+	return mob
 
 func _actor(kind: String, pos: Vector2, radius: float, spec: Dictionary) -> Dictionary:
 	_serial += 1
@@ -89,7 +101,7 @@ func update_stats(stats: Dictionary) -> void:
 	player.max_hp = float(stats.max_hp)
 	player.damage = float(stats.damage)
 	player.armor = float(stats.armor)
-	player.weapon = clampi(stats.get("weapon", 0), 0, 12)
+	player.weapon = clampi(stats.get("weapon", 0), 0, 17)
 	player.speed = float(Data.HEROES[player.kind].speed) + stats.get("speed_bonus", 0.0)
 	player.regen = Data.REGEN_PLAYER + stats.get("regen", 0.0)
 	player.stamina_regen = Data.STAMINA_REGEN + stats.get("stamina_regen", 0.0)

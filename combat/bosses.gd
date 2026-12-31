@@ -3,6 +3,13 @@ extends RefCounted
 ## Every hazard is locked when the warning appears. Half health changes
 ## the shapes and density of hazards while preserving reaction time.
 
+# Elemental effects belong to specific, recognizable attacks. Pattern
+# selection remains random even after the boss becomes enraged.
+const ELEMENTAL_PATTERNS := {
+	"frog": [], "mushroom": [1], "dragon": [1],
+	"leviathan": [1, 3], "eclipse": [1, 2]
+}
+
 static func confine(pos: Vector2, room: Rect2) -> Vector2:
 	return pos.clamp(room.position + Vector2(19,19), room.end - Vector2(19,19))
 

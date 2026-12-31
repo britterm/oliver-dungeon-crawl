@@ -63,7 +63,9 @@ static func act(sim, m: Dictionary, dt: float, near: Array) -> void:
 		elif not m.boss and distance <= spec.reach and sim.map.clear(m.pos, p.pos):
 			_plan(sim, m, p, spec)
 		if not m.plan.is_empty():
-			m.element = Data.FLOOR_ELEMENTS[sim.level - 1] if m.intent % 2 == 0 else ""
+			m.element = ""
+			if m.boss and m.pattern in Bosses.ELEMENTAL_PATTERNS[m.kind]:
+				m.element = Data.FLOOR_ELEMENTS[sim.level - 1]
 			for mark in m.plan:
 				mark.element = m.element
 				if m.element != "":

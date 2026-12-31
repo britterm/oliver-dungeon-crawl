@@ -25,6 +25,8 @@ var focus_form := 0
 var market_tab := "supplies"
 var sale_page := ""
 var secret_pos := Vector2.ZERO
+var secret_move := Vector2.ZERO
+var secret_facing := Vector2.RIGHT
 var demo_pause := 0.0
 var return_to := "title"
 var ignore_click := false
@@ -135,7 +137,9 @@ func _input(e):
 	if e is InputEventMouseMotion:
 		ui.mouse_nav()
 		return
-	if not (e is InputEventMouseButton or e is InputEventKey) or not e.is_pressed() or e.is_echo(): return
+	if not (e is InputEventMouseButton or e is InputEventKey):return
+	if screen=="play" and not pilot: input_buffer.capture(e)
+	if not e.is_pressed() or e.is_echo(): return
 	sound.activated=true
 	if screen=="ending": return
 	if screen=="secret":
@@ -146,7 +150,6 @@ func _input(e):
 			change("title")
 		return
 	if screen=="play":
-		input_buffer.capture(e)
 		if e.is_action_pressed("bag"): action("bag")
 		elif e.is_action_pressed("map"):
 			if run.hard: tell("Maps are disabled in hard mode.")
@@ -298,7 +301,10 @@ func _physics_process(dt):
 			action("back")
 			return
 		var move:=Input.get_vector("west","east","north","south")
+		var old_pos:=secret_pos
 		secret_pos=(secret_pos+move*dt*190).clamp(Vector2(181,262),Vector2(779,426))
+		secret_move=old_pos.direction_to(secret_pos)
+		if secret_move.x!=0: secret_facing=secret_move
 		return
 	if screen=="portal" and pilot:
 		demo_pause-=dt*(8 if Input.is_action_pressed("sprint") else 1)
@@ -330,6 +336,8 @@ func _step(dt:float,cmd:Dictionary,fast:bool):
 			change("portal")
 		elif e.type=="secret":
 			secret_pos=Vector2(480,413)
+			secret_move=Vector2.ZERO
+			secret_facing=Vector2.RIGHT
 			change("secret")
 		elif e.type=="reward":tell("Relic chest at the boss gate!"+("" if run.hard else "  [M]"))
 		else:
@@ -352,7 +360,7 @@ func _process(dt):
 		world.advance(dt)
 		if ending<=0:change("summary")
 	var track:=0
-	if run!=null:track=3 if run.battle.in_boss else [0,1,2,1,0][run.level-1]
+	if run!=null and run.result=="":track=3 if run.battle.in_boss or (run.escaping and not run.in_portal) else [0,1,2,1,0][run.level-1]
 	sound.mix(dt,track,run!=null and screen!="play")
 	ui.queue_redraw()
 	if inspect:preload("res://core/inspect.gd").publish(self)
@@ -374,4 +382,5 @@ func _sound_event(e):
 			else:sound.play("down",randf_range(0.88,1.1))
 		"pickup":sound.play(e.kind if e.kind in ["coin","key"] else "pickup")
 		"floor","reward","secret","portal":sound.play("key")
+		"escape":sound.play("boss",1.25)
 		_:sound.play(e.type)

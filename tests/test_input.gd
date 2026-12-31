@@ -32,7 +32,37 @@ func _init():
 	buffer.capture(key)
 	buffer.reset()
 	assert(not buffer.read(Vector2.RIGHT,false,0.016,0).dodge)
+	# Chromebook route needs only two keys. W stays down throughout.
+	key.keycode=KEY_SHIFT
+	key.pressed=false
+	buffer.capture(key)
+	buffer.read(Vector2.RIGHT,false,0.08,0)
+	key.pressed=true
+	buffer.capture(key)
+	cmd=buffer.read(Vector2.RIGHT,false,0.016,0)
+	assert(cmd.move==Vector2.UP and cmd.dodge)
+	key.pressed=false
+	buffer.capture(key)
+	buffer.read(Vector2.RIGHT,false,0.32,0)
+	key.pressed=true
+	buffer.capture(key)
+	assert(not buffer.read(Vector2.RIGHT,false,0.016,0).dodge)
+	# If a key matrix drops W just before Space, keep the sprint direction.
+	Input.action_release("north")
+	key.keycode=KEY_SPACE
+	buffer.capture(key)
+	cmd=buffer.read(Vector2.RIGHT,false,0.016,0)
+	assert(cmd.move==Vector2.UP and cmd.dodge)
+	# Ctrl can first appear as a modifier on a repeated W key.
+	Input.action_press("north")
+	key.keycode=KEY_W
+	key.echo=true
+	key.ctrl_pressed=true
+	buffer.capture(key)
+	assert(buffer.read(Vector2.RIGHT,false,0.016,0).dodge)
+	buffer.capture(key)
+	assert(not buffer.read(Vector2.RIGHT,false,0.016,0).dodge)
 	Input.action_release("north")
 	Input.action_release("sprint")
-	print("PASS sprint and dodge input order, cooldown buffer, repeat and blur")
+	print("PASS sprint dodge, two-key retap, direction loss, modifier repeat, cooldown and blur")
 	quit()

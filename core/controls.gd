@@ -30,28 +30,65 @@ static func install():
 # Latch the press between physics ticks, including very short key taps.
 # Modifier chords may arrive in either order. Pause and blur discard the queue.
 const BUFFER = 0.16
+const RETAP = 0.26
 var pending := 0.0
 var direction := Vector2.ZERO
+var sprint_gap := 0.0
+var recent_sprint := 0.0
+var last_move := Vector2.ZERO
+var ctrl_held := false
 
 func reset():
 	pending=0.0
 	direction=Vector2.ZERO
+	sprint_gap=0.0
+	recent_sprint=0.0
+	last_move=Vector2.ZERO
+	ctrl_held=false
 
 func capture(e:InputEvent):
-	if not e.is_pressed() or e.is_echo(): return
-	if e.is_action_pressed("dodge") or (e is InputEventKey and e.physical_keycode in KEYS.dodge):
+	var move:=Input.get_vector("west","east","north","south")
+	var trigger:=e.is_action_pressed("dodge")
+	if e is InputEventKey:
+		var code:Key=e.physical_keycode if e.physical_keycode!=KEY_NONE else e.keycode
+		# Some keyboards report a modifier change only on the repeating
+		# direction event. Consume that edge once, never on every repeat.
+		if code==KEY_CTRL:
+			ctrl_held=e.pressed
+		elif e.is_echo() and code in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_UP,KEY_LEFT,KEY_DOWN,KEY_RIGHT]:
+			trigger=e.ctrl_pressed and not ctrl_held
+			ctrl_held=e.ctrl_pressed
+		if not e.pressed:
+			if code==KEY_SHIFT:
+				sprint_gap=RETAP if not move.is_zero_approx() else 0.0
+			elif move.is_zero_approx(): sprint_gap=0.0
+			return
+		if not e.is_echo():
+			if code==KEY_SHIFT:
+				# Hold the direction and re-tap Shift to avoid a three-key chord.
+				trigger=sprint_gap>0 and not move.is_zero_approx()
+				sprint_gap=0
+			elif code in KEYS.dodge: trigger=true
+	if trigger:
 		pending=BUFFER
-		direction=Input.get_vector("west","east","north","south")
+		direction=last_move if move.is_zero_approx() and recent_sprint>0 else move
 
 func read(aim:Vector2,ignore_click:bool,dt:float,cooldown:float) -> Dictionary:
 	var move:=Input.get_vector("west","east","north","south")
+	sprint_gap=maxf(0,sprint_gap-dt)
+	recent_sprint=maxf(0,recent_sprint-dt)
+	if Input.is_action_pressed("sprint") and not move.is_zero_approx():
+		last_move=move
+		recent_sprint=0.075
 	var roll:=false
 	if pending>0:
 		if direction.is_zero_approx(): direction=move
 		if cooldown<=dt and not direction.is_zero_approx():
 			move=direction
 			roll=true
-			reset()
+			pending=0.0
+			direction=Vector2.ZERO
+			sprint_gap=0.0
 		else: pending=maxf(0.0,pending-dt)
 	return {
 		"move":move,

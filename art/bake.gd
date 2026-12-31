@@ -343,6 +343,12 @@ func face(x:int,y:int,hair:String,shine:String) -> void:
 	b("U",x+2,y-2)
 
 func weapon(kind:String,held:=true) -> void:
+	if f in [13,14,15]:
+		# These are different weapons. Paint their own silhouettes at both
+		# scales instead of recoloring the standard tool for the class.
+		armory(kind)
+		if held: mitten()
+		return
 	if kind not in ["bow","dagger","lute","flask"]:
 		b("D",-5,-1,18,3)
 		b("o",-5,-1,18)
@@ -415,8 +421,9 @@ func weapon(kind:String,held:=true) -> void:
 		enchant(kind)
 	elif f>0:
 		forge(kind)
-	if not held: return
-	# Mitten over hilt.
+	if held: mitten()
+
+func mitten() -> void:
 	stamp(-1,-2,["#DD#","Dssu#","DuuD#","DudD#",".DD#"])
 
 func forge(kind:String) -> void:
@@ -1531,6 +1538,14 @@ func enchant(tool:String) -> void:
 					b("%",pin-j,y+s*(j/2+1),2)
 					b("&",pin-j,y+s*(j/2+2))
 					if j%2==0: b("@",pin-j,y+s*(j/2))
+			16: # Cherry blossoms
+				stamp(pin-5,y-3,["..*..*.",".*+=*+*", "&+*l=+&", ".*lLl*.", "&+*y%+&",".*&.*&."])
+				gleam(pin+2,y+2*s,"Q")
+			17: # Violet constellations
+				for j in 7:
+					b("%",pin-j,y+s*(j/2),2)
+				gleam(pin-6,y+s*3,"+")
+				gleam(pin+1,y+s,"=")
 	stamp(pin-2,-2,["..Y",".yly","ylLly",".yyY","..Y"])
 	gleam(pin,0,"*")
 	b("=",pin,0)
@@ -1662,6 +1677,11 @@ func badge() -> void:
 		10: stamp(-3,-5,["...=...","..*=&..",".*==&%.","*===&%$",".*=&&%.","..*&%..","...&..."])
 		11: stamp(-3,-5,["..***..",".**....","**.....","**.....","**....*",".****&.","..***.."])
 		12: stamp(-3,-5,["*.....*","&*...*&","%**.**%","%&*=*&%","..&*&..","...%..."])
+		13: stamp(-3,-5,[".*...*.","&=*.*=&","%+*.*+%","$%*=*%$",".%&*&%.","...%..."])
+		14: stamp(-3,-6,["....L..","...Ll..",".y.yl.y",".lyLyyl","ylLLlyY","YlLLyYY",".YyyYY."])
+		15: stamp(-4,-5,["=.......=","*+..L..+*","&*+LlL+*&",".&*lll*&.","..%&y&%..","...%Y%..."])
+		16: stamp(-3,-5,["..*..*.",".*+=*+*","&+*l=+&",".*lLl*.","&+*y%+&",".*&.*&."])
+		17: stamp(-3,-5,["..+++..",".*.$.*.","+.$%$.+","+=%w%=+","*.$%$.*",".&.$.&.","..&&&.."])
 
 func sundry(slot:String) -> void:
 	match slot:
@@ -1718,3 +1738,395 @@ func sundry(slot:String) -> void:
 			gleam(-6,-8)
 			gleam(9,3,"h")
 			gleam(11,-1,"a")
+
+# Three alternative weapon families for each class. The grip is always
+# at (0,0) and +X follows the direction of attack, even for left-handed art.
+func shaft(tip:int,butt:int=-5) -> void:
+	b("D",butt,-1,tip-butt,3)
+	b("o",butt,-1,tip-butt)
+	b("d",butt,0,tip-butt)
+	for x in [butt,tip-2]:
+		b("y",x,-2,2,5)
+		b("L",x,-2,1,3)
+		b("Y",x,1,1,2)
+
+func blade(x:int,length:int,half:int,taper:int) -> void:
+	for i in length:
+		var width:=mini(half,(length-1-i)*half/taper)
+		b("$",x+i,-width,1,width*2+1)
+		b("*",x+i,-width,1,width)
+		b("=",x+i,-width)
+		if width>0: b("&",x+i,0)
+		if width>1 and i<taper: b("%",x+i,1)
+		if i==length-1: b("=",x+i,0)
+
+func crystal(x:int,y:int,r:int) -> void:
+	oval("!",x,y,r,r)
+	oval("$",x,y-1,r-1,r-1)
+	oval("%",x-1,y-1,r-2,r-2)
+	oval("&",x-1,y-2,r-3,r-3)
+	gleam(x-2,y-3,"=")
+	b("+",x+2,y+2,2)
+	b("*",x+3,y+1)
+
+func chain(x:int,links:int) -> void:
+	for i in links:
+		if i%2==0:
+			stamp(x+3*i,-1,["3443","2!!1","2232"])
+		else:
+			b("4",x+3*i,0,4)
+			b("2",x+3*i,1,4)
+
+func armory(tool:String) -> void:
+	match tool:
+		"sword":
+			match f:
+				13: # Short sword with a thick shoulder and jade hilt.
+					shaft(5)
+					blade(5,9,2,5)
+					stamp(2,-4,["Ly",".ly","..L","..y",".yaA","..Y","..Y",".yy","ly"])
+				14: # Two-handed blade with a central fuller.
+					shaft(6,-9)
+					blade(6,19,4,8)
+					b("%",7,-1,11,2)
+					b("$",7,0,10)
+					for s in [-1,1]:
+						for j in 7:
+							b("Y",4-j/3,s*j,3)
+							b("l",4-j/3,s*j)
+						b("L",1,7*s,3)
+					gem(6,0,"RrfL")
+					gleam(14,-4)
+				15: # Rapier with a cup guard and looped knuckle bow.
+					shaft(5)
+					blade(5,19,1,5)
+					stamp(-5,-4,[".......Yly","........ylL","........Yyl", ".........yl",".........yy",".........yy","........Yyy","ly.....yyYl",".lyyyyyY...","..YYYY..."])
+					b("c",4,-1,1,3)
+		"bow":
+			match f:
+				13,15: # Longbow and a recurved short hunting bow.
+					var span:=16 if f==13 else 9
+					for s in [-1,1]:
+						for j in range(0,span+1):
+							var u:=float(j)/span
+							var x:=3-roundi(9.*u*u)
+							if f==15: x+=maxi(0,j-7)*3
+							b("S",-8+j*4/span,j*s)
+							b("$",x,j*s,3)
+							b("&",x+2,j*s,2)
+							if j==span or j==span-1 or j==4: b("y",x,j*s,4)
+						b("L",-4,s*span,3)
+					b("D",2,-2,3,5)
+					b("l",4,0)
+					if f==15:
+						b("O",-6,0,19)
+						stamp(10,-2,["l","lyy","llll","lyy","l"])
+						for s in [-1,1]: b("r",-9,s,4)
+				14: # Crossbow stock, tension cords and steel quarrel.
+					shaft(11,-7)
+					stamp(-7,1,["DDdddyY","DDddyY","DddY","DD"])
+					for s in [-1,1]:
+						for j in 10:
+							var x:=8-j*j/15
+							b("4",j/3,j*s)
+							b("$",x,j*s,3)
+							b("*",x+1,j*s)
+						b("l",2,s*9,3)
+					b("1",3,-1,13,3)
+					b("w",3,-1,13)
+					stamp(14,-2,["3","34","3iw","23","2"])
+		"staff":
+			match f:
+				13: # Leather spellbook with twinkling runes.
+					b("D",1,-8,13,17)
+					b("S",1,-7,12,15)
+					b("U",2,6,11)
+					b("$",1,-8,12,14)
+					b("&",2,-7,10,12)
+					b("@",3,-6,8,10)
+					b("%",2,-7,1,12)
+					for x in [1,11]:
+						for y in [-8,4]:b("l",x,y,2,2)
+					stamp(4,-5,["...*","..*+*","..*+*",".*+=+*","**===**",".*+=+*","..*+*","...*"])
+					b("r",9,7,2,4)
+				14: # Gilded orb on a little fork.
+					shaft(6)
+					crystal(11,0,7)
+					for s in [-1,1]:
+						for i in 6:b("y",4+i/2,i*s,2)
+						b("l",6,s*6,4)
+						b("L",8,s*7,4)
+					gleam(11,0,"L")
+				15: # Seven-pointed wand.
+					shaft(11,-4)
+					b("*",4,0,10)
+					stamp(9,-5,[".....L","....LlL","....Lll","lLllLllLlll",".LlLwwwllY","..llwlwly","...ylwly","..yllylly","..ylY.Yly",".ly.....yl"])
+		"axe":
+			match f:
+				13: # Hand axe.
+					shaft(12)
+					stamp(5,-8,["..=+**+==+","..**&**++","..&&%&&*",".&%%$%&*",".&%$%&*","...$%&*","...yyl","..yLLlyy","..YlyyYY","..YyyyyY","..$%&&"])
+				14: # Great axe.
+					shaft(18,-9)
+					for s in [-1,1]:
+						for i in 11:
+							var w:=4+i*i/16
+							b("$",13-w,i*s,w*2+1)
+							b("&",14-w,i*s,w)
+							b("*",13-w,i*s,2)
+							if i>8:b("+",13-w,i*s,w*2+1)
+						b("=",3,11*s,4)
+						b("=",20,11*s,4)
+						b("Y",12,2*s,3)
+					gem(13,0,"RrfL")
+				15: # War pick.
+					shaft(16,-7)
+					for j in 12:
+						var x:=10-j*j/19
+						b("$",x,-j,maxi(2,7-j/2))
+						b("+",x,-j,2)
+					b("Y",10,-2,6,5)
+					stamp(10,3,["%%%%&","&&&&&","**+++","++++++"])
+					gleam(12,0,"L")
+		"wand":
+			match f:
+				13: # Spiny flowering branch.
+					shaft(13,-4)
+					for j in 9:
+						b("G",6+j,-j/2,4)
+						b("&",6+j,-j/2,2)
+						b("g",11+j,j/3)
+					for j in 3:
+						stamp(4+5*j,-5,["...H","..h",".gh","hgh","ggg","Gg"])
+					stamp(8,1,["ghh..ghh",".hHh..ghh","..he....h","....E"])
+					gleam(17,-5,"Q")
+				14: # Sunflower.
+					shaft(13)
+					for i in 12:
+						var v:=Vector2i((Vector2.from_angle(i*PI/6.)*6.).round())
+						oval("o",12+v.x,v.y,2,2)
+						oval("l",12+v.x,v.y-1,1,2)
+					oval("D",12,0,5,5)
+					oval("Y",12,-1,4,3)
+					for i in 3: b("O",10+i*2,-2+i%2)
+					stamp(1,2,[".ghhH","GhgH","hhH","h"])
+				15: # Crystal sphere in a bed of leaves.
+					crystal(8,0,7)
+					stamp(2,-8,[".ehH","..gheHE","..GghhHhh","..GggGH"])
+					stamp(1,3,["GghH...xgghhHE",".GghhhEhhehH","..GgGghhH","....ghH"])
+					gem(9,0,"BGaw")
+		"spear":
+			match f:
+				13: # A long, weighted javelin.
+					shaft(14,-12)
+					b("t",-10,0,22)
+					for s in [-1,1]:
+						for i in 4: b("*",-10-i,i*s,3)
+					blade(13,12,2,10)
+					b("$",13,-2,2,5)
+					gleam(17,-1)
+				14: # Halberd.
+					shaft(18,-10)
+					blade(15,10,1,7)
+					for j in 9:
+						var w:=4+j*j/16
+						b("$",13-w,-j,w*2)
+						b("&",13-w,-j,w)
+						b("=",13-w,-j)
+						if j>6:b("+",13-w,-j,w*2)
+					for j in 8:
+						b("*",11+j/2,j,maxi(2,6-j/2))
+						b("=",11+j/2,j)
+					gem(13,0,"RrfL")
+				15: # Trident.
+					shaft(12,-10)
+					for s in [-1,1]:
+						for j in 7:
+							b("y",9+j/2,j*s,2)
+							b("*",10+j/2,j*s)
+						blade(13,9,1,4)
+						stamp(12,6*s-1,["***+++","&&&**+=","%%%&&&"])
+						b("y",16,4*s,2)
+					blade(10,15,1,5)
+					gleam(9,0,"L")
+		"dagger":
+			match f:
+				13: # Stiletto with an open pommel ring.
+					shaft(5,-4)
+					blade(5,13,1,5)
+					b("$",3,-4,1,9)
+					for s in [-1,1]: b("*",2,4*s,3)
+					stamp(-8,-2,[".*&&.","*&..&","&..$$","%...$",".%$$."])
+				14: # Crooked kukri.
+					shaft(4,-4)
+					stamp(3,-5,["........+==+","......++****=","....+***&&&&+",".++****%&&&*","+*&%%%%$$%&","+*$@@@$$%", "ly..@@@","yY"])
+					b("y",3,-2,1,5)
+				15: # Four-pointed throwing star.
+					for j in 8:
+						var w:=mini(4,(8-j)/2)
+						for s in [-1,1]:
+							b("$",7-w,j*s,2*w+1)
+							b("&",7-w,j*s,w+1)
+							b("*",7-w,j*s)
+							b("$",7+j*s,-w,1,2*w+1)
+							b("+",7+j*s,-w,1,w+1)
+					oval("Y",7,0,3,3)
+					oval("l",7,0,2,2)
+					oval("!",7,0,1,1)
+		"lute":
+			match f:
+				13: # Flute.
+					shaft(18)
+					b("G",-3,0,20,3)
+					b("&",-3,-1,19,2)
+					b("+",-3,-2,19)
+					for x in [4,7,10,13]:
+						b("!",x,-1,2,2)
+						b("%",x+1,-1)
+					b("y",14,-2,1,5)
+					stamp(14,3,["qYq","qQQ","PqP","q.q"])
+				14: # Harp.
+					for i in 5:
+						b("L",4+i*2,-5,1,10-i)
+					for j in 11:
+						b("$",j+3,6-j/2,3)
+						b("*",j+3,5-j/2,2)
+					stamp(1,-9,["...........lLy","..ly.....ylyyy",".lylyyyyyyYYlL","ylYYYYYYY..YYl","yy.........yy.","yY.........ly","yl.........ly","yl.........ly","yl.........lY","yl.........Y.","yl","yl","yl","yl","yyl",".lyyy"])
+					gleam(13,-7)
+				15: # Golden horn.
+					for j in 17:
+						var w:=1+(j*j)/44
+						b("$",j,-w,1,2*w+1)
+						b("&",j,-w,1,w+1)
+						b("=",j,-w)
+					oval("y",16,0,3,8)
+					oval("Y",17,0,2,6)
+					b("D",17,-4,1,9)
+					stamp(3,2,["y....ly","l....yY","ly..yy", ".lyly",".YYY"])
+					b("Y",-3,-1,5,3)
+					b("l",-3,-1,5)
+		"hammer":
+			match f:
+				13: # Spiked morning star.
+					shaft(13)
+					for i in 8:
+						var v:=Vector2i((Vector2.from_angle(i*PI/4.)*6.).round())
+						gleam(12+v.x,v.y,"*")
+					oval("$",12,0,5,5)
+					oval("%",12,-1,4,4)
+					gem(12,0,"GtaA")
+					gleam(10,-3)
+				14: # Slab maul.
+					shaft(18,-9)
+					b("$",8,-11,13,23)
+					b("%",9,-11,10,19)
+					for s in [-1,1]:
+						var y:int=s*10
+						b("$",7,y-2,15,5)
+						b("*",7,y-2,15,2)
+						b("=",8,y-2,12)
+						b("Y",8,7*s,13)
+						b("y",8,6*s,13)
+					b("y",17,-7,2,15)
+					b("y",9,-7,2,15)
+					gem(14,0,"RrfL")
+				15: # Flail on a chain.
+					shaft(7)
+					chain(6,4)
+					for s in [-1,1]:
+						gleam(22+6*s,0,"*")
+						gleam(22,6*s,"*")
+					oval("$",22,0,5,5)
+					oval("&",22,-1,4,4)
+					gleam(20,-2)
+					b("Y",21,1,3)
+		"scepter":
+			match f:
+				13: # Ice wand.
+					shaft(11,-3)
+					b("t",-3,0,14)
+					stamp(8,-5,["...=..","...*+","..&**...+=","..%**&++*","..$&**&$$$$","%&&===++***==","..$&**&$$$$","..%**&++*","..&**...+=","...*+","...="])
+					gleam(13,0)
+				14: # Frozen orb.
+					crystal(9,0,8)
+					for i in 6:
+						var dir:=Vector2.from_angle(PI/3.*i+PI/6.)
+						for j in 8:
+							var p:=Vector2i((dir*j).round())
+							b("i",9+p.x,p.y,2)
+						for s in [-1,1]:
+							var end:=Vector2i((dir.rotated(s*0.29)*6.).round())
+							b("C",9+end.x,end.y,2)
+					gleam(9,0)
+				15: # Ice spear.
+					shaft(13,-10)
+					b("C",-8,-1,19)
+					blade(12,14,3,13)
+					for s in [-1,1]:
+						for j in 6:
+							b("C",8+j,s*j,3)
+							b("i",10+j,s*j)
+					gleam(13,0)
+		"flask":
+			match f:
+				13: # Stoppered vial.
+					b("Y",3,-9,6,4)
+					b("O",3,-9,5,2)
+					b("3",2,-6,8,14)
+					b("4",2,-6,7,13)
+					b("i",1,-7,10,2)
+					b("$",3,-2,6,9)
+					b("&",3,-2,6,7)
+					b("*",3,-2,6)
+					b("w",3,-5,1,8)
+					b("i",6,2,2)
+					b("i",5,4)
+				14: # Powder keg.
+					oval("D",7,1,8,10)
+					for i in 5:
+						b("d",i*3,-7,2,16)
+						b("o",i*3,-7,1,13)
+					for s in [-1,1]:
+						b("1",-1,s*5-1,16,3)
+						b("4",0,s*5-1,14)
+						b("3",2,s*5,1)
+						b("3",11,s*5,1)
+					b("Y",1,-9,12,2)
+					b("O",2,-9,10)
+					stamp(6,-13,["...o","..ld",".ly","ly"])
+					gleam(10,-13,"l")
+					gem(7,0,"RrfL")
+				15: # Bent-neck retort.
+					oval("3",7,2,7,7)
+					oval("4",7,1,6,6)
+					b("4",5,-8,5,6)
+					for j in 11:
+						b("C",8+j,-9+j/2,2,4)
+						b("i",8+j,-9+j/2,2,2)
+					b("w",6,-8,1,8)
+					for j in 8:
+						var w:=6-j*j/10
+						b("$",7-w,j,2*w+1)
+						b("&",7-w,j,2*w)
+					gleam(4,0)
+					b("L",9,3,2)
+					b("y",18,0,2,3)
+		"scythe":
+			match f:
+				13: # Sickle.
+					shaft(10,-4)
+					stamp(7,-3,["..**+++", ".&&**++=","y%$%&&*++","lY..$%&&*+","y....$%&&*","......$%&*","......$%&*","......%&*",".....%&*","....%&*","..+&**",".++"])
+				14: # Great scythe.
+					shaft(19,-11)
+					for j in 17:
+						var x:=14+j*(12-j)/9
+						var w:=8-j/2
+						b("$",x,-3+j,w)
+						b("%",x+1,-3+j,w-1)
+						b("+",x+w-1,-3+j)
+					gem(15,0,"RrfL")
+					for s in [-1,1]:gleam(17+s*3,-4,"=")
+				15: # Chain hook.
+					shaft(7,-4)
+					chain(6,4)
+					stamp(15,-4,["....*++=", "...*&&%*=","..*&$$%%*=",".*&$...%&*","y&$.....%*",".l......%*","....+...&*","....*+..&+","....&*&*&",".....%&&","......%"])

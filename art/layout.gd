@@ -31,7 +31,7 @@ static func region(kind:String,frame:int) -> Rect2i:
 
 # Inventory art lives in a companion sheet. The top strip holds the new
 # hand poses. Existing hand poses stay in cast.png for atlas compatibility.
-const FORMS := 13
+const FORMS := 18
 const ITEM := 32
 const ICON_Y := 40*12
 const GOODS := Vector2i((FORMS-METALS)*48, ICON_Y+ITEM*(12*2+1))

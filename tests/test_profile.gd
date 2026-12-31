@@ -113,6 +113,25 @@ func _init():
 	var last:=Profile.new(file)
 	assert(last.heroes==reloaded.heroes and last.coins==reloaded.coins)
 	assert(last.heroes.mage.gear.weapon[3]==2 and last.heroes.mage.gear.armor[2]==2)
+	# Import the previous 13-form save, then replace one piece with
+	# the newest gear. Never free a slot by truncating an older form.
+	var armory:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(file))
+	armory.coins=500
+	for h in armory.heroes.values():
+		for slot in Eco.GEAR: h.gear[slot].resize(13)
+	FileAccess.open(file,FileAccess.WRITE).store_string(JSON.stringify(armory))
+	var modern:=Profile.new(file)
+	assert(modern.heroes==last.heroes)
+	for slot in Eco.GEAR:
+		assert(modern.owned("mage",slot).size()==10 and not modern.buy("mage",slot,17))
+		assert(modern.sell_gear("mage",slot,11) and modern.buy("mage",slot,17))
+		assert(modern.equip("mage",slot,17))
+		modern.collect("mage",{"kind":"whetstone" if slot=="weapon" else "rivet","count":1})
+		assert(modern.temper("mage",slot))
+	var newest:=Profile.new(file)
+	assert(newest.heroes==modern.heroes and newest.coins==modern.coins)
+	assert(newest.stats("mage").weapon==17 and newest.heroes.mage.worn.armor==17)
+	assert(newest.heroes.mage.gear.armor[17]==1 and newest.heroes.mage.gear.weapon[17]==1)
 	for suffix in ["",".bak"]: DirAccess.remove_absolute(file+suffix)
 	print("PASS progression, equipment and save recovery")
 	quit()

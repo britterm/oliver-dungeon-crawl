@@ -3,7 +3,7 @@ extends RefCounted
 ## move the dungeon actor, reroll loot or advance an encounter.
 const RAINBOW = [Color("fa637a"),Color("ff974a"),Color("ffdf68"),Color("86ef91"),Color("69e7ea"),Color("b88bff")]
 
-static func paint(c,player:Vector2):
+static func paint(c,player:Vector2,move:Vector2,facing:Vector2):
 	var time:float=c.t
 	c.box(0,0,960,540,Color("08091a"))
 	for i in 84:
@@ -52,5 +52,13 @@ static func paint(c,player:Vector2):
 	c.diamond(480,329,19,c.INK)
 	c.diamond(480,329,13,RAINBOW[int(time*4)%6])
 	var h:Dictionary=c.p.heroes[c.hero]
-	c.game.sprites.portrait(c,c.hero,player,2.1,time,h.worn.weapon,h.worn.armor)
+	if not move.is_zero_approx():
+		# Little sparks trail alternating footsteps, matching the room's six lights.
+		for i in 3:
+			var phase:=fmod(time*2.0+i/3.0,1.0)
+			var step:=player+Vector2(0,25)-move.normalized()*phase*58.0
+			var beat:=floori(time*2.0+i/3.0)*3-i
+			step+=move.orthogonal().normalized()*(7 if beat%2 else -7)
+			c.diamond(step.x,step.y,5*(1.0-phase),RAINBOW[posmod(beat,6)])
+	c.game.sprites.walker(c,c.hero,player,2.0,time,h.worn.weapon,h.worn.armor,move,facing)
 	c.txt("WASD   Move        F   Return to the dungeon",480,508,16,c.FAINT,true)

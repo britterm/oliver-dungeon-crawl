@@ -3,6 +3,7 @@ extends RefCounted
 const Map = preload("res://dungeon/map.gd")
 const Battle = preload("res://combat/battle.gd")
 const Eco = preload("res://core/economy.gd")
+const Escape = preload("res://core/escape.gd")
 const Roster = preload("res://combat/roster.gd")
 const FLOORS = preload("res://dungeon/settings.gd").FLOORS
 const LOCKS = ["Copper","Jade","Boss"]
@@ -12,6 +13,9 @@ var gate_keys := {}
 var reward_spawned := false
 var in_portal := false
 var boss_only := false
+var escaping := false
+var rifts: Array[Dictionary] = []
+var _chase: Escape
 var floor_stats:Dictionary
 var secret_door:Vector2
 var damage_taken := 0.0
@@ -50,7 +54,7 @@ func _next():
 	level += 1
 	clock = 0.0
 	in_portal = false
-	floor_stats = {"kills":0,"damage":0.0,"coins":0,"parries":0,"chests":0,"boss_time":0.0}
+	floor_stats = {"kills":0,"damage":0.0,"coins":0,"parries":0,"chests":0,"boss_time":0.0,"escape_time":0.0}
 	room = 0
 	visits = {0:true}
 	has_key = false
@@ -80,7 +84,24 @@ func boss_name() -> String:
 func remaining() -> int:
 	return battle.enemies.size()-int(battle.boss.hp>0)
 
+func portal_pos() -> Vector2:
+	return map.start if escaping else map.exit
+
+func escape_direction() -> Vector2:
+	if not escaping: return Vector2.ZERO
+	var goal:Vector2=map.start if has_key else battle.boss.pos
+	var pos:Vector2=battle.player.pos
+	var dir:Vector2=map.steer(pos,goal)
+	# The monster steering fallback recenters a body on its current tile.
+	# A sprint can overshoot that point and flip a compass back and forth.
+	# Aim down the next clear grid step instead.
+	if dir.is_equal_approx(pos.direction_to(Map.center(Map.cell_at(pos)))):
+		var path:PackedVector2Array=map.path(pos,goal)
+		if path.size()>1: return pos.direction_to(path[1])
+	return dir
+
 func objective() -> String:
+	if escaping and has_key: return "Escape to the start"
 	if has_key: return "Enter the portal"
 	if battle.boss.hp<=0: return "Take the unlock key"
 	if boss_only: return "Defeat "+boss_name()
@@ -103,6 +124,7 @@ func tick(dt:float,cmd:Dictionary):
 	elapsed += dt
 	var engaged:bool = battle.in_boss
 	if engaged: floor_stats.boss_time += dt
+	if escaping: floor_stats.escape_time += dt
 	battle.tick(dt,cmd)
 	events.append_array(battle.events)
 	if not engaged and battle.in_boss:
@@ -119,13 +141,21 @@ func tick(dt:float,cmd:Dictionary):
 			if e.boss:
 				bosses += 1
 				item = {"kind":"key","count":1}
-			else:
+			elif not e.actor.get("pursuer",false):
+				# The endless chase cannot be farmed for loot or currency.
 				var gate:int = e.actor.gate
 				item = {"kind":"door_key","count":1,"gate":gate} if gate>=0 else Eco.roll(rng,false,level)
 			if not item.is_empty(): _drop(item,e.pos)
 	if battle.player.hp<=0:
 		result="defeat"
 		return
+	if not boss_only and level==FLOORS.size() and battle.boss.hp<=0:
+		if not escaping:
+			escaping=true
+			_chase=Escape.new(run_seed)
+			rifts=_chase.rifts
+			events.append({"type":"escape","pos":battle.boss.pos})
+		_chase.tick(dt,battle)
 	if not boss_only and not reward_spawned and battle.boss.hp>0 and remaining()==0:
 		reward_spawned = true
 		chests.append({"pos":map.reward_pos,"open":false,"at":0.0,"special":true})
@@ -167,6 +197,9 @@ func _take(i:int):
 
 func target() -> Dictionary:
 	if in_portal or result!="": return {}
+	# F must still reach the surface with a chest or loot near the entrance.
+	if escaping and has_key and _close(portal_pos(),54):
+		return {"action":"exit","hint":"Return to the surface","locked":false}
 	var choice := {}
 	var full := {}
 	var dist := 55.0
@@ -193,7 +226,7 @@ func target() -> Dictionary:
 					var need:bool=not gate_keys.has(gate.id)
 					return {"action":"gate","idx":gate.id,"locked":need,
 						"hint":("Find the %s key" if need else "Open the %s gate")%LOCKS[gate.id]}
-	if choice.is_empty() and battle.boss.hp<=0 and _close(map.exit,54):
+	if choice.is_empty() and battle.boss.hp<=0 and _close(portal_pos(),54):
 		return {"action":"exit","hint":"Enter portal" if has_key else objective(),"locked":not has_key}
 	if choice.is_empty() and level==1 and not boss_only and _close(secret_door,30):
 		return {"action":"secret","hint":"Touch the glint"}
@@ -225,7 +258,7 @@ func interact():
 		"exit":
 			if not has_key or battle.boss.hp>0 or battle.player.hp<=0: return
 			in_portal=true
-			events.append({"type":"portal","pos":map.exit})
+			events.append({"type":"portal","pos":portal_pos()})
 
 func resume_room():
 	if in_portal and result=="": in_portal=false

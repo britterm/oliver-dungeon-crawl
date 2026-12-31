@@ -6,7 +6,16 @@ const Goods = preload("res://art/goods.png")
 const Elements = preload("res://combat/roster.gd").ELEMENTS
 const Ink := Color("#171125")
 const Halo := {"red":Color("ff4259"),"green":Color("5bfb80"),"blue":Color("4dafff")}
-const Metals = preload("res://combat/relics.gd").TINTS
+const Relics = preload("res://combat/relics.gd")
+const Metals = Relics.TINTS
+# The glint belongs on the working end of the alternate weapons, from
+# small throwing stars to the head of the Paladin's long flail.
+const TIPS := {
+	"knight":[11.,21.,20.],"archer":[4.,14.,10.],"mage":[7.,11.,14.],
+	"berserker":[10.,14.,13.],"druid":[13.,12.,8.],"tempest":[21.,20.,22.],
+	"rogue":[14.,12.,7.],"bard":[14.,10.,16.],"paladin":[12.,14.,22.],
+	"frost":[14.,9.,22.],"alchemist":[5.,7.,8.],"reaper":[12.,18.,22.]
+}
 const Emblems := {
 	"red":["....##","...###","..###.","#.##..",".##...","#..#.."],
 	"green":[".##.##.","#######","#######",".#####.","..###..","...#..."],
@@ -46,6 +55,20 @@ func portrait(c:CanvasItem,hero:String,center:Vector2,scale_factor:float,time:fl
 	_shadow(c,p+Vector2(0,11)*scale_factor,11,scale_factor)
 	_dressed(c,hero,_idle(time),p,Vector2.ONE*scale_factor,Color.WHITE,plate,time)
 	_hand(c,hero,p,Vector2.RIGHT,0.0,0,0.0,time,scale_factor,metal)
+
+func _stride(time:float,cadence:float) -> int:
+	return [3,0,4,0][floori(time*cadence)%4]
+
+# Walk around the secret chamber without using or mutating the dungeon actor.
+func walker(c:CanvasItem,hero:String,p:Vector2,mag:float,time:float,metal:int,plate:int,move:Vector2,facing:Vector2) -> void:
+	var side:=1 if facing.x>=0 else -1
+	var stepping:=not move.is_zero_approx()
+	var frame:=_stride(time,13.5) if stepping else _idle(time)
+	var lift:float=[0.,1.,1.,-1.,-1.][frame]
+	var sway:=sin(time*13.5*PI/2.)*0.7 if stepping else sin(time*3.7)*0.12
+	_shadow(c,p+Vector2(0,11)*mag,11,mag)
+	_dressed(c,hero,frame,p,Vector2(side,1)*mag,Color.WHITE,plate,time)
+	_hand(c,hero,p+Vector2(0,lift)*mag,Vector2(side,facing.y*0.65+sway),0.0,0,0.0,time,mag,metal)
 
 # Keep the face and weapon colors independent of the worn armor. The
 # cape attaches to the shoulders, following the same bob as the baker.
@@ -108,6 +131,12 @@ func _hand(c:CanvasItem,hero:String,p:Vector2,aim:Vector2,swing:float,mode:int,c
 	# Keep the bowstring and broad hammer clear of the eyes.
 	if tool=="bow": wrist.x += 3.
 	if tool=="hammer": wrist.x += 2.
+	var alternate:=metal in [13,14,15]
+	if alternate:
+		if hero in ["mage","frost","druid"] and (metal==14 or (hero=="druid" and metal==15)):
+			rest=-0.35
+		if hero=="mage" and metal==13: rest=-0.06
+		if hero in ["mage","alchemist","archer"]: wrist.x+=2.
 	var hold := rest+angle*0.20+sin(time*3.7)*0.045
 	if charge>0:
 		# Load the weapon hand before a cast.
@@ -118,7 +147,23 @@ func _hand(c:CanvasItem,hero:String,p:Vector2,aim:Vector2,swing:float,mode:int,c
 		var a := angle
 		var thrust := 5.0
 		var spin := (hero in ["knight","reaper"] and metal==3) or (hero=="berserker" and metal==1)
-		if mode==0 and spin:
+		if alternate and mode<2:
+			var move:Dictionary=Relics.STYLES[hero][metal-13].moves[mode]
+			match move.style:
+				"slash":
+					a+=(0.5-pow(swing,3.))*deg_to_rad(move.fan)
+					thrust=3.
+				"thrust":
+					thrust=7.*sin(swing*PI)
+				"burst":
+					a+=TAU*(1.-swing)
+					strength=smoothstep(0.,0.25,swing)
+				"slam":
+					a-=1.6*pow(swing,3.)
+				_:
+					thrust=-3. if swing>0.8 else 3.
+					a-=0.22*sin(swing*PI)
+		elif mode==0 and spin:
 			a = angle+TAU*(1.-swing)
 			strength = smoothstep(0.0,0.25,swing)
 		elif mode==0 and SWING_SIDE.has(hero):
@@ -147,6 +192,7 @@ func _hand(c:CanvasItem,hero:String,p:Vector2,aim:Vector2,swing:float,mode:int,c
 	if hero=="archer": reach = 5.0
 	if hero in ["alchemist","bard"]: reach = 7.0
 	if hero=="rogue": reach = 10.0
+	if alternate: reach=TIPS[hero][metal-13]
 	var light := where+Vector2(cos(hold)*side,sin(hold))*reach*mag
 	if metal>0:
 		var hue:Color = Metals[metal]
@@ -184,14 +230,18 @@ func actor(c:CanvasItem,a:Dictionary,time:float) -> void:
 	if a.moving:
 		var cadence := 13.5 if a.hero else 9.0
 		if a.get("sprinting",false): cadence = 19.
-		frame = [3,0,4,0][floori(time*cadence)%4]
+		frame = _stride(time,cadence)
+	# Keep the walking cycle and the feet anchored to the ground during Q.
+	# The lift, shake and follow-through belong on the casting hand.
+	var special:bool=a.hero and (charge>0 or (a.mode==2 and swing>0))
 	if charge>0.0:
-		frame = (7 if a.hero else 5)
-		if charge>0.8:
+		if not a.hero: frame = 5
+		elif not a.moving: frame = 7
+		if not a.hero and charge>0.8:
 			p += Vector2(sin(time*62.0)*0.85,0)
 	if swing>0.2:
-		frame = 6 if swing>0.44 else 7
-		p += aim*3.0*sin(swing*PI)
+		if not special or not a.moving: frame = 6 if swing>0.44 else 7
+		if not special: p += aim*3.0*sin(swing*PI)
 	if a.flash>0:
 		p -= aim*2.0*a.flash
 	var mod := Color.WHITE
@@ -221,7 +271,12 @@ func actor(c:CanvasItem,a:Dictionary,time:float) -> void:
 			_piece(c,kind,frame,p,scale,mod)
 		else:
 			_dressed(c,kind,frame,p,scale,mod,a.get("plate",0),time)
-			_hand(c,kind,p,aim,swing,a.mode,charge,t,1.,a.get("metal",a.get("weapon",0)))
+			var wrist:=p
+			if special:
+				if charge>0.8: wrist.x+=sin(time*62.0)*0.85
+				if a.moving and frame in [3,4]: wrist.y-=1.
+				if swing>0.2: wrist+=aim*3.0*sin(swing*PI)
+			_hand(c,kind,wrist,aim,swing,a.mode,charge,t,1.,a.get("metal",a.get("weapon",0)))
 			if a.get("parry",0.)>0.:
 				_guard(c,p,aim,t)
 	if a.hero and a.get("ailment_time",0.)>0.:
@@ -593,6 +648,33 @@ func _projectile(c:CanvasItem,shot:Dictionary,time:float) -> void:
 			var offset := side*sin(time*11.+j)*j
 			c.draw_circle(p-dir*(8.+j*4.)+offset,2.-j*0.5,Color(hue,alpha*(0.85-j*0.25)))
 		return
+	if shot.hero and not special:
+		if shot.kind=="rogue" and shot.weapon==15:
+			for i in 4:
+				var tooth:=Vector2.from_angle(time*23.+i*PI/2.)
+				_shard(c,p+tooth*3.,tooth,5.,2.,light)
+			c.draw_circle(p,3.5,core)
+			c.draw_circle(p,1.6,rim)
+			return
+		if (shot.kind=="tempest" and shot.weapon==13) or (shot.kind=="frost" and shot.weapon==15):
+			c.draw_line(p-dir*17.,p,core,3.)
+			c.draw_line(p-dir*17.-side,p-side,light,1.)
+			_shard(c,p,dir,10.,3.,light)
+			return
+		if shot.kind=="archer" and shot.weapon==14:
+			c.draw_line(p-dir*7.,p,light,3.)
+			_shard(c,p,dir,7.,4.,core)
+			_shard(c,p,dir,6.,2.,light)
+			return
+		if shot.kind=="bard" and shot.weapon in [13,14]:
+			_note(c,p,light)
+			return
+		if shot.kind=="alchemist" and shot.weapon==14:
+			c.draw_circle(p,r+2.,rim)
+			c.draw_circle(p,r,core)
+			c.draw_line(p,p+dir.rotated(time*12.)*(r+4.),light,1.5)
+			_star(c,p+dir.rotated(time*12.)*(r+4.),3.,core)
+			return
 	if shot.type=="arrow":
 		match shot.kind:
 			"frost":

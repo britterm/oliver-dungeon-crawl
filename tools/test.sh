@@ -24,8 +24,9 @@ check() {
 check profile
 check input
 check gear
+check art
 check combat
-check run
+check run "${SEEDS:-24}"
 check dungeon "${SEEDS:-128}"
 check screens
 check pilots

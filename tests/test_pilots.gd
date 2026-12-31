@@ -36,7 +36,8 @@ func _init() -> void:
 			var elapsed := 0.0
 			var injury := 0.0
 			var drinks := 0
-			var boss_start := -1.0
+			var floor_stats: Dictionary = run.floor_stats
+			var saw_wave := false
 			var command := {}
 			var p: Dictionary = sim.player
 			while elapsed < 660.0 and run.result.is_empty() and run.level == level:
@@ -48,13 +49,19 @@ func _init() -> void:
 				for event in sim.events:
 					if event.type == "hit" and event.hero:
 						injury += event.amount
-				if boss_start < 0.0 and sim.in_boss:
-					boss_start = elapsed
+				if run.escaping and not saw_wave:
+					saw_wave = sim.enemies.any(func(m):return m.get("pursuer",false))
 
 			var advanced: bool = run.level == level + 1 if level < Run.FLOORS.size() else run.result == "victory"
 			var ok: bool = map.doors.all(func(d):return d.open) and advanced and p.hp > 0.0 and sim.boss.hp <= 0.0 and profile.keys == level
 			ok = ok and run.bosses == level and stats == profile.stats(hero)
-			if args.has("explore"): ok = ok and sim.enemies.is_empty() and profile.heroes[hero].gear.weapon[3]>=0 and profile.heroes[hero].gear.armor[3]>=0
+			if args.has("explore"):
+				ok = ok and sim.enemies.all(func(m):return m.get("pursuer",false))
+				ok = ok and profile.heroes[hero].gear.weapon[3]>=0 and profile.heroes[hero].gear.armor[3]>=0
+			if level==Run.FLOORS.size():
+				ok = ok and run.escaping and saw_wave and p.pos.distance_to(map.start)<=54
+				ok = ok and floor_stats.escape_time>0.0 and run.has_key
+				print("%s escape %.1fs"%[hero,floor_stats.escape_time])
 			var label := "pass" if ok else "FAIL"
 			if reckless and run.result == "defeat":
 				label = "expected defeat"
@@ -64,8 +71,7 @@ func _init() -> void:
 			if drinks: print("Potions used: ",drinks)
 			print("%s L%d %s  %.1fs (boss %.1fs), %d kills, %d dodges, %.0f lost, %.0f HP" % [
 				hero, level, label, elapsed,
-				elapsed - boss_start if boss_start >= 0.0 else 0.0,
-				map.spawns.size() - sim.enemies.size(), pilot.dodges, injury, p.hp])
+				floor_stats.boss_time, floor_stats.kills, pilot.dodges, injury, p.hp])
 			if not ok:
 				break
 		if reckless:

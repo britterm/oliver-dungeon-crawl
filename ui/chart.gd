@@ -42,9 +42,14 @@ func _chart(origin:Vector2,units:float,full:bool):
 				var shift:Vector2=run.map.doors.back().pos.direction_to(chest.pos)*12
 				Icon.icon(self,"weapon",v+shift,1.05)
 			else: Icon.chest(self,v,false,0.0,false,0.51)
-	var boss:Vector2=origin+run.map.boss_room.get_center()*factor
-	if full: Icon.icon(self,"crown",boss,1.38)
-	else: diamond(boss.x,boss.y,4,GOLD)
+	if run.battle.boss.hp>0:
+		var boss:Vector2=origin+run.map.boss_room.get_center()*factor
+		if full: Icon.icon(self,"crown",boss,1.38)
+		else: diamond(boss.x,boss.y,4,GOLD)
+	else:
+		var gate:Vector2=origin+run.portal_pos()*factor
+		draw_arc(gate,(11 if full else 5)+sin(t*4),0,TAU,24,GOLD,2.5)
+		diamond(gate.x,gate.y,6 if full else 3,MINT)
 	for door in run.map.doors:
 		if door.open: continue
 		var point:Vector2=origin+door.pos*factor
@@ -79,13 +84,21 @@ func map_page():
 	box(617,260,269,2,RIM)
 	diamond(631,286,6,Color.WHITE)
 	txt("You",652,286,15)
-	Icon.icon(self,"crown",Vector2(781,286),1.25)
-	txt("Boss",801,286,15)
+	if run.battle.boss.hp>0:
+		Icon.icon(self,"crown",Vector2(781,286),1.25)
+		txt("Boss",801,286,15)
+	else:
+		draw_arc(Vector2(781,286),9,0,TAU,24,GOLD,2.5)
+		diamond(781,286,5,MINT)
+		txt("Portal",801,286,15)
 	box(628,316,7,7,ROSE)
 	txt("%d foes left"%run.remaining(),652,319,15)
 	Icon.chest(self,Vector2(781,319),false,0.0,false,0.72)
 	txt("Chest",801,319,15)
-	if run.reward_spawned:
+	if run.escaping:
+		txt("The swarm is coming!",752,368,16,ROSE,true)
+		txt("Use F at the starting portal.",752,393,16,LIGHT,true)
+	elif run.reward_spawned:
 		txt("All ordinary foes defeated!",752,368,16,MINT,true)
 		txt("Relic chest opened" if run.chests.back().open else "Relic waiting at the boss gate",752,393,16,LIGHT,true)
 	elif run.battle.boss.hp<=0:

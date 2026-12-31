@@ -92,7 +92,10 @@ func _draw():
 	var area:=view.grow(65)
 	var sim=run.battle
 	scenery.paint(self,view,time)
-	if sim.boss.hp<=0 and area.has_point(run.map.exit): _portal(run.map.exit)
+	if sim.boss.hp<=0 and area.has_point(run.portal_pos()): _portal(run.portal_pos())
+	if run.escaping:
+		for rift in run.rifts:
+			if area.has_point(rift.pos): _rift(rift)
 	if run.level==1 and not run.boss_only and area.has_point(run.secret_door):
 		var pixel:Vector2=run.secret_door-Vector2(8,11)
 		var sparkle:=Color.from_hsv(fposmod(time*0.27,1.0),0.62,1.0)
@@ -107,7 +110,7 @@ func _draw():
 		var u:=time*(1.0+0.04*(i%5))+i*13.0
 		var point:=Vector2(fposmod(i*133.0+sin(u)*5-focus.x,660)-10,fposmod(i*81.0-u*9-focus.y,390)-15)
 		draw_rect(Rect2((point+focus).round(),Vector2.ONE*(1+i%2)),Color(color,0.43*absf(sin(u))))
-	if run.room==0:
+	if run.room==0 and not run.escaping:
 		_entry_arrows()
 	if sim.in_boss:
 		_threshold()
@@ -171,6 +174,14 @@ func _draw():
 
 func _portal(p:Vector2):
 	var glow:=Color("59ffdd") if run.has_key else Color("9583a8")
+	if run.escaping and run.has_key:
+		glow=Color("ffe47d")
+		for i in 3:
+			draw_circle(p,44-i*6+sin(time*4)*2,Color(glow,0.13))
+		for i in 16:
+			var progress:=fposmod(time*0.52+i*0.183,1.0)
+			var spark:=p+Vector2(cos(i*7)*22,-progress*60)
+			draw_rect(Rect2(spark.round(),Vector2(2,3)),Color(glow,1.0-progress))
 	draw_circle(p,24,Color("111022"))
 	for i in 12:
 		var a:=i*TAU/12.0
@@ -184,6 +195,22 @@ func _portal(p:Vector2):
 			draw_arc(p,16-i*3,t,t+4,24,glow,2)
 			draw_rect(Rect2(p+Vector2.from_angle(t)*26,Vector2(2,2)),Color.WHITE)
 	else: Icon.icon(self,"lock",p,1.4)
+
+func _rift(rift:Dictionary):
+	var p:Vector2=rift.pos
+	var progress:float=1.0-rift.remaining/rift.duration
+	var radius:float=16.0+progress*4
+	var edge:=Color("ff5594")
+	draw_circle(p,radius+5,Color(edge,0.17))
+	draw_circle(p,radius,Color("211538"))
+	draw_arc(p,radius,-PI/2,TAU*progress-PI/2,28,edge,2.5)
+	for i in 4:
+		var a:=i*PI/2+time*3
+		var point:=p+Vector2.from_angle(a)*(radius+3)
+		draw_rect(Rect2(point.round()-Vector2.ONE,Vector2(3,3)),Color("ffcee7"))
+		draw_arc(p,5+progress*8,a,a+1.1,10,Color("a365ff"),2)
+	draw_rect(Rect2(p+Vector2(-1,-7),Vector2(3,8)),Color.WHITE)
+	draw_rect(Rect2(p+Vector2(-1,3),Vector2(3,3)),Color.WHITE)
 
 
 # Pull door guides inward so the HUD never conceals the first path.

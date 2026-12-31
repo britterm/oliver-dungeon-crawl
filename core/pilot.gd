@@ -21,7 +21,7 @@ func _goal(pos: Vector2) -> Vector2:
 	var map = run.map
 	var sim = run.battle
 	if sim.boss.hp <= 0.0:
-		return map.exit if run.has_key else sim.boss.pos
+		return run.portal_pos() if run.has_key else sim.boss.pos
 	for item in run.drops:
 		if item.kind == "door_key": return item.pos
 	if _explore:
@@ -91,6 +91,13 @@ func command(sim) -> Dictionary:
 			if dodge:
 				dodges += 1
 	var interact: bool = pos.distance_to(destination)<42.0 and target.is_empty()
+	if run.escaping:
+		# Run through the waves rather than trying to clear endless spawns.
+		# Dodge along the route and use the primary attack to cover the retreat.
+		direction = run.escape_direction()
+		interact = pos.distance_to(destination)<34.0
+		alt = false
+		charge = false
 	return {"interact":interact, "move":direction, "dodge":dodge, "parry":parry, "sprint":evasive, "aim":aim, "attack":attack, "alt":alt, "charge":charge}
 
 func _stay(room: Rect2, pos: Vector2, dir: Vector2) -> Vector2:

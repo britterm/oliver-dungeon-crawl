@@ -18,14 +18,14 @@ const CLASSES = {
 	"reaper":[9,"Phantom scythe wielder", "Scythe", "Shroud"]
 }
 # Gear arrays map form ID to attack or defense bonus. Form 0 is starter
-# equipment. The other 12 can be acquired, ten pieces carried per slot.
+# equipment. Each bag holds ten of eighteen pieces, including the starter.
 const CAPACITY = 10
 const GEAR = {
-	"weapon":[0,3,6,9,3,4,3,4,6,5,6,6,6],
-	"armor":[0,1,2,3,1,1,1,1,2,2,2,2,2]
+	"weapon":[0,3,6,9,3,4,3,4,6,5,6,6,6,3,6,4,4,6],
+	"armor":[0,1,2,3,1,1,1,1,2,2,2,2,2,1,2,1,1,2]
 }
-const COMMON = [1,4,5,6,7]
-const RARE = [2,8,9,10,11,12]
+const COMMON = [1,4,5,6,7,13,15,16]
+const RARE = [2,8,9,10,11,12,14,17]
 const RARE_ODDS = [0.08,0.34,0.54,0.68,0.8]
 const BUY_POTION = 18
 const BUY_GEAR = [0,140,230,0]
@@ -38,8 +38,8 @@ const KEY_COST = 100
 const PER_TIER = {"damage":2,"max_hp":12,"armor":1}
 const HEAL = 45.0
 const POTIONS = 2
-const CHEST = {"potion":9,"weapon":28,"armor":27,"whetstone":18,"rivet":18}
-const ENEMY = {"coin":51,"potion":2,"weapon":3,"armor":3,"whetstone":4,"rivet":4,"none":33}
+const CHEST = {"potion":9,"weapon":26,"armor":25,"whetstone":20,"rivet":20}
+const ENEMY = {"coin":51,"potion":2,"weapon":3,"armor":3,"whetstone":5,"rivet":5,"none":31}
 const COINS = [1,3]
 const SCRAP_COINS = 4
 const SALES = {"rivet":6,"whetstone":8,"potion":5}

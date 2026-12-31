@@ -1,5 +1,18 @@
 # Capes & Catacombs release checklist
 
+## Escape to the surface
+
+These changes supersede the previous final portal, elemental attacks and catalog size.
+
+| Milestone | Depends on | Acceptance | Status |
+|---|---|---|---|
+| Combat | Boss patterns | Only selected boss moves on floors 2–5 carry a matching elemental warning and effect. Ordinary attacks stay physical. | Passed |
+| Controls | Input buffer | Dodge north with W held on a keyboard that cannot send a third simultaneous key. Keep normal bindings and handle focus loss. | Passed |
+| Heroes | Animated actors | The secret room supports walking and idle motion. Q stays grounded while stationary and moving. | Passed |
+| Collection | Armory | Each hero gets 18 designs per slot, including three alternate weapon types. Carry ten, preserve old saves, improve supply odds and show every item. | Passed |
+| Escape | Fifth floor and portal | Survive waves, collect the final key and use the surface gate at the entrance. Test defeat, practice, report and victory. | Passed |
+| Release | All above | Verify generated paths, pilots, actual Web build, launcher, public files and save migration. | Passed |
+
 ## The armory and portal update
 
 This update supersedes the earlier gear counts and hard-mode map rules.

@@ -72,8 +72,8 @@ func _grids(buying:bool,top:int):
 	for n in 2:
 		var slot:String=["weapon","armor"][n]
 		var forms:Array=STOCK if buying else p.owned(hero,slot)
-		var cols:int=6 if buying else 5
-		var width:int=64 if buying else 76
+		var cols:int=Eco.COMMON.size() if buying else 5
+		var width:int=48 if buying else 76
 		var height:=58 if bag else 53
 		var y:int=top+n*(155 if bag else 143)
 		label("Weapons" if n==0 else "Armor",62,y,25,GOLD,false)
@@ -82,7 +82,7 @@ func _grids(buying:bool,top:int):
 		for cell in cols*2:
 			var x:=62+(cell%cols)*width
 			var yy:=y+20+int(cell/cols)*height
-			var r:=Rect2(x,yy,width-7,height-6)
+			var r:=Rect2(x,yy,width-(5 if buying else 7),height-6)
 			var pt:=r.get_center().round()
 			if cell>=forms.size():
 				if not buying:
@@ -96,7 +96,7 @@ func _grids(buying:bool,top:int):
 			var edge:Color=GOLD if chosen else (LIGHT if hot else MINT if equipped else Color("a37bce") if form==3 else RIM)
 			slab(r,edge)
 			slab(r.grow(-2),Color("464163") if chosen else (Color("31495b") if equipped else SLATE))
-			Items.draw(self,pt,hero,slot,form,44 if bag else 40)
+			Items.draw(self,pt,hero,slot,form,36 if buying else 44 if bag else 40)
 			if equipped: diamond(x+8,yy+9,5,MINT)
 			elif buying and h.gear[slot][form]>=0: diamond(x+8,yy+9,4,FAINT)
 			for mark in maxi(0,h.gear[slot][form]):

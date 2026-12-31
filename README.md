@@ -6,7 +6,7 @@
 
 A five-floor fantasy adventure designed by Oliver. Start with a Knight, Archer or Mage. Hunt for three gate keys on each floor, challenge five bosses and recruit nine more heroes.
 
-**[Practice any floor or boss](https://britterm.github.io/oliver-dungeon-crawl/?debug=true)** — Pick Play, choose any of the twelve heroes, then select a floor or jump straight into a sealed boss arena. Practice starts with fresh equipment. All progress and settings in this mode disappear on reload. Your usual save stays untouched. Use [local practice](http://127.0.0.1:8731/?debug=true) while the launcher is running.
+**[Practice any floor or boss](https://britterm.github.io/oliver-dungeon-crawl/?debug=true)** — Pick Play, choose any of the twelve heroes, then select a floor or jump straight into a sealed boss arena. Choose the full fifth floor to practice the escape. Boss-only practice ends in the arena. Practice starts with fresh equipment. All progress and settings in this mode disappear on reload. Your usual save stays untouched. Use [local practice](http://127.0.0.1:8731/?debug=true) while the launcher is running.
 
 ## Play on this Mac
 
@@ -20,11 +20,15 @@ The local launcher needs Python 3, a keyboard and mouse, and a desktop browser w
 
 **Face the crown** — Fight King Ribbit in Mossbell Keep, Queen Morella in Glowcap Grotto, Emberwing in Cinder Citadel, Duke Inkwell in the Sunken Archives and the Star Eater in Starfall Spire. Each boss chooses attacks at random and changes tactics at half health. Collect the gold unlock key dropped by the boss and press F at the spinning portal. Each new floor restores full health.
 
-**Visit the portal** — After each boss the portal shows your kills, damage taken, parries, treasure and time. Visit the Lantern Shop or Upgrades, then return to the same arena for anything you missed. Enter the portal again with F when ready, or go straight to the next floor from the report. Defeat ends the crawl.
+**Visit the portal** — On floors 1–4, use the portal in the cleared arena to see your kills, damage taken, parries, treasure and time. Visit the Lantern Shop or Upgrades, then return to the same arena for anything you missed. Enter the portal again with F when ready, or go straight to the next floor from the report. Defeat ends the crawl.
+
+**Escape to the surface** — When the Star Eater falls, enemies pour out of pink rifts. Grab the gold key and follow the gold arrows back to the **starting room of floor 5**. The arrows follow the corridors even in hard mode. New pursuers drop no loot. You can sprint past them. Press F at the golden portal for your report and escape time, then choose **To the surface** to win. Visiting the shop here pauses the swarm. Going back into the dungeon resumes it.
 
 **Hard mode** — Toggle it in Settings before starting a run. All enemies, including bosses, get 25% more HP. Enhanced monsters can have one, two or three distinct halos, with pairs the most common. Both maps are disabled, including M and the pause menu map. Changing this setting mid-run affects the next run.
 
 **A tiny secret** — Look for a glint in Mossbell Keep. F investigates it. Use F or Esc to return.
+
+**Chromebook dodge** — Keep W held as you sprint upward. Quickly release and press Shift again to roll without a third key. You can keep holding Shift after the roll to continue sprinting. This works in all directions.
 
 For a demonstration, choose **How to play → Watch a run** from the title screen. Shift speeds it up. Esc leaves. The demo uses a separate temporary inventory.
 
@@ -32,6 +36,7 @@ For a demonstration, choose **How to play → Watch a run** from the title scree
 | --- | --- |
 | WASD or arrows | Move in eight directions |
 | Hold Shift | Sprint until stamina runs out. Rest or walk to recharge |
+| Release and re-press Shift while moving | Dodge with only two keys. Press Shift again within a quarter second |
 | Space, Ctrl, X or middle mouse while moving | Dodge in your movement direction, including during a sprint. Try X or the mouse if your keyboard misses a combination |
 | Right-click or R | Parry just before impact to prevent damage, recover stamina and counter a nearby attacker |
 | Move mouse and left-click | Aim and attack. Hold to repeat |
@@ -45,14 +50,14 @@ For a demonstration, choose **How to play → Watch a run** from the title scree
 
 Arrows and other projectiles fade at the end of their range. Pushing or pulling a monster interrupts its attack. Bosses resist displacement. Red sword halos raise damage, green hearts raise health and blue arrows raise speed. Each boost is 50%. Heroes and ordinary enemies heal in battle. Bosses heal only outside the arena. Walk back across the dotted threshold to retreat.
 
-Look for an **!** when a monster spots you and calls nearby allies. They can follow you through open doors and around corners. The Keep has no elemental attacks. In later floors, watch for colored warnings on alternating enemy attacks.
+Look for an **!** when a monster spots you and calls nearby allies. They can follow you through open doors and around corners. Only certain boss attacks carry elements. Ordinary enemies, reinforcements and King Ribbit use physical attacks. Watch for colored warnings on these boss moves.
 
-| Floor | Element | On hit |
+| Boss move | Element | On hit |
 | --- | --- | --- |
-| Glowcap Grotto | Spores | Reduce regeneration for 3 seconds |
-| Cinder Citadel | Fire | Burn twice for 2 HP each |
-| Sunken Archives | Tide | Slow movement for about 1.5 seconds |
-| Starfall Spire | Starlight | Drain 21 stamina and delay recovery |
+| Queen Morella’s radial volley | Spores | Reduce regeneration for 3 seconds |
+| Emberwing’s three breath lanes | Fire | Burn twice for 2 HP each |
+| Duke Inkwell’s wave and diving splash | Tide | Slow movement for about 1.5 seconds |
+| The Star Eater’s radial volley and constellation | Starlight | Drain 21 stamina and delay recovery |
 
 ## Treasure and progress
 
@@ -75,11 +80,13 @@ In **Shop**, choose a hero and buy potions for 18 coins, gear for 140 or rare ge
 | Alchemist | 8 keys | Fireworks launches five bursting rockets |
 | Reaper | 9 keys | Midnight sweeps in a circle and steals health |
 
-Each hero keeps up to **10 weapons and 10 armor pieces**, including starters, plus their own whetstones, rivets and potions. Defeat preserves carried gear. Each hero can find 11 randomly selected weapon designs and 11 armor designs, plus the two relics. Rare designs appear more often on deeper floors. Designs have individual names and icons, with some enchantments shared across classes.
+Each hero keeps up to **10 weapons and 10 armor pieces**, including starters, plus their own whetstones, rivets and potions. Defeat preserves carried gear. Each hero has 18 weapon designs and 18 armor designs. Each set includes a starter, 16 randomized finds and one full-clear relic. Rare designs appear more often on deeper floors. Designs have individual names and icons, with some enchantments shared across classes.
 
-Auto-pickup only collects. In Tab, compare gear and equip your favorite pieces. Use whetstones on equipped weapons and rivets on equipped armor, up to two improvements per piece. Duplicate gear becomes four coins, or 24 for a spare relic. When a bag fills, new gear stays on the floor. Sell a spare directly from Tab to make space. Potions heal up to 45 HP and drop from 2% of regular loot rolls and 9% of ordinary chests. Permanent health, weapon and armor training costs 40, 85 and 160 coins per tier, for the selected hero only.
+Three alternate weapon types per hero change both click attacks and keep the same Q special. Try a short sword, greatsword or rapier with the Knight, or a longbow, crossbow or shortbow with the Archer. Select a piece in Tab to see what it does. The character picker shows the equipped moves.
 
-**Save scope** — Existing heroes, equipment slots and improvements carry over from the six-hero version. The old Moonlit and Royal weapons gain class-specific names and abilities. Transactions save locally as they happen. Reload returns to the menu with collected progress. The current floor, position, unclaimed drops and spent potions do not return. Use the same normal browser profile, hostname and port. Clearing site data erases progress. Private sessions and blocked storage may lose saves. Keep only one active game tab to avoid competing saves. Native Godot play uses a separate profile. There are no accounts or cloud saves.
+Auto-pickup only collects. In Tab, compare gear and equip your favorite pieces. Use whetstones on equipped weapons and rivets on equipped armor, up to two improvements per piece. Duplicate gear becomes four coins, or 24 for a spare relic. When a bag fills, new gear stays on the floor. Sell a spare directly from Tab to make space. Whetstones and rivets each appear on 5% of regular enemy loot rolls and 20% of ordinary chest rolls. Potions heal up to 45 HP and drop from 2% of regular loot rolls and 9% of ordinary chests. Permanent health, weapon and armor training costs 40, 85 and 160 coins per tier, for the selected hero only.
+
+**Save scope** — Existing heroes, equipment slots and improvements carry over from the six-hero version and the 13-design armory. The old Moonlit and Royal weapons gain class-specific names and abilities. Transactions save locally as they happen. Reload returns to the menu with collected progress. The current floor, position, unclaimed drops and spent potions do not return. Use the same normal browser profile, hostname and port. Clearing site data erases progress. Private sessions and blocked storage may lose saves. Keep only one active game tab to avoid competing saves. Native Godot play uses a separate profile. There are no accounts or cloud saves.
 
 ## GitHub Pages
 

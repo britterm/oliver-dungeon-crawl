@@ -27,7 +27,6 @@ func heroes():
 	var shop:bool=game.screen=="shop"
 	header("Upgrades" if shop else ("Unlocks" if game.screen=="unlock" else "Choose your hero"))
 	var h:Dictionary=p.heroes[hero]
-	var spec:Dictionary=Data.HEROES[hero]
 	var stats:Dictionary=p.stats(hero)
 	var i:=0
 	for id in Eco.CLASSES:
@@ -48,7 +47,7 @@ func heroes():
 			txt("%d keys"%Eco.price(id),x+65,y+87,13,GOLD,true)
 		i+=1
 	panel(538,106,382,328,NIGHT,Color("9b795f"))
-	label(hero.capitalize(),565,139,37,spec.tint,false)
+	label(hero.capitalize(),565,139,37,Data.HEROES[hero].tint,false)
 	txt(Eco.CLASSES[hero][1],565,170,16)
 	var keys:=["max_hp","damage","armor"]
 	if shop:
@@ -69,11 +68,10 @@ func heroes():
 			var x:=578+n*113
 			Icon.icon(self,["heart","weapon","armor"][n],Vector2(x,207),1.4)
 			label(int(stats[keys[n]]),x+22,207,24,TEXT,false)
-			var field:String=["primary","secondary","special"][n]
 			var y:=253+n*58
 			label(["Click","E + Click","Hold Q"][n],565,y,21,GOLD,false)
-			label(spec[field],667,y,24,LIGHT,false)
-			txt(spec[field+"_desc"],565,y+22,15,FAINT)
+			label(Eco.Weapons.attack_name(hero,h.worn.weapon,n),667,y,24,LIGHT,false)
+			txt(Eco.Weapons.attack_desc(hero,h.worn.weapon,n),565,y+22,15,FAINT)
 	button("back","Portal" if run else "Back",39,462,142,41)
 	if shop or game.screen=="unlock":
 		button("exchange","Buy 1 key   /   %d coins"%Eco.KEY_COST,199,462,310,41)
@@ -123,13 +121,14 @@ func controls():
 	panel(85,40,790,462)
 	label("How to play",480,82,45)
 	var rows=[
-		["WASD / Arrows","Move"],["Shift","Hold to sprint"],["Ctrl / Space / X","Dodge while moving"],
+		["WASD / Arrows","Move"],["Shift","Hold to sprint"],["Space / X / Ctrl","Dodge while moving"],
+		["Tap Shift again","Dodge during a sprint"],
 		["Mouse","Aim"],["Left click","Attack  (hold to repeat)"],["E + click","Second weapon attack"],
 		["Q","Hold and release to cast"],["F","Open, pick up or descend"],["Tab / H","Inventory / drink potion"],
 		["Right click / R","Parry just before a hit"],["Esc","Pause   /   No map"] if run and (run.hard or run.boss_only) else ["M / Esc","Map / pause"]
 	]
 	for i in rows.size():
-		var y:=122+i*28
+		var y:=122+i*25
 		txt(rows[i][0],118,y,15,GOLD)
 		txt(rows[i][1],248,y,15,TEXT)
 	box(505,119,2,285,RIM)
@@ -139,7 +138,7 @@ func controls():
 		game.sprites.halo(self,Vector2(546,177+i*35),["red","green","blue"][i],t)
 		txt(["Red sword   /   More damage","Green heart   /   More health","Blue arrows   /   Faster"][i],573,177+i*35,15,col)
 	for i in 6:
-		txt(["Hunt enemies for three gate keys.","Clear all foes for a relic chest.","Knockback cancels attacks.","You heal even in battle. Bosses","heal only when you leave.","Take the boss loot and exit with F."][i],536,275+i*24,15,FAINT)
+		txt(["Hunt enemies for three gate keys.","Clear all foes for a relic chest.","Knockback cancels attacks.","Take the boss key and exit with F.","After the last boss, race back","to the starting room!"][i],536,275+i*24,15,FAINT)
 	if run:button("back","Got it",363,438,234,40,true)
 	else:
 		button("back","Got it",230,438,234,40,true)
@@ -168,6 +167,7 @@ func leave():
 func summary():
 	var victory:bool=run.result=="victory"
 	if victory:
+		if run.escaping: _sunrise()
 		for i in 74:
 			var u:=t*1.4+i*0.5
 			var y:=fposmod(i*81+t*(38+i%45),560)-10
@@ -176,7 +176,7 @@ func summary():
 			box(-3,-2,7,2+absf(sin(u))*3,[MINT,ROSE,GOLD,Color("a483f4")][i%4])
 		draw_set_transform(Vector2.ZERO)
 	panel(183,42,594,456,NIGHT,Color("b28657"))
-	label(("Boss defeated!" if run.boss_only else "Dungeon conquered!") if victory else "Fallen in battle",480,93,51,GOLD if victory else ROSE)
+	label(("Boss defeated!" if run.boss_only else "Back on the surface!") if victory else "Fallen in battle",480,93,51,GOLD if victory else ROSE)
 	var h:Dictionary=p.heroes[hero]
 	game.sprites.portrait(self,hero,Vector2(288,207),4.3,t,h.worn.weapon,h.worn.armor)
 	label(hero.capitalize(),295,302,28)
@@ -203,7 +203,7 @@ func floor_report():
 		diamond(206+548*i,84,7,GOLD)
 		box(164+548*i,83,34,2,Color("86524a"))
 		box(214+548*i,83,34,2,Color("86524a"))
-	label("Boss practice" if run.boss_only else "Floor %d complete!"%run.level,480,83,44,GOLD)
+	label("Boss practice" if run.boss_only else "Surface portal" if run.escaping else "Floor %d complete!"%run.level,480,83,44,GOLD)
 	label(Floors[run.level-1].name+"   /   "+run.boss_name(),480,126,26,LIGHT)
 	# Let the hero stand in a small version of the return gate.
 	var at:=Vector2(262,240)
@@ -213,6 +213,7 @@ func floor_report():
 		diamond(at.x+cos(turn)*(72+i*5),at.y+sin(turn)*(72+i*5),5,LIGHT)
 	game.sprites.portrait(self,hero,at,3.2,t,h.worn.weapon,h.worn.armor)
 	label(hero.capitalize(),262,345,26,Data.HEROES[hero].tint)
+	if run.escaping: txt("Escape time   "+elapsed(f.escape_time),262,372,15,MINT,true)
 	var fields:=[["Monsters slain",f.kills],["Damage taken",ceili(f.damage)],["Parries",f.parries],
 		["Chests opened",f.chests],["Coins collected",f.coins],["Boss time",elapsed(f.boss_time)],["Floor time",elapsed(run.clock)]]
 	for i in fields.size():
@@ -222,9 +223,47 @@ func floor_report():
 	if game.pilot:
 		txt("Demo     /     Continuing through the portal",480,438,17,MINT,true)
 		return
-	var advance:="Finish practice" if run.boss_only else "Finish crawl" if run.level==Floors.size() else "Enter floor %d"%(run.level+1)
-	txt("Shop and train here, or return to the arena to collect loot.",480,395,16,FAINT,true)
+	var advance:="Finish practice" if run.boss_only else "To the surface" if run.escaping else "Enter floor %d"%(run.level+1)
+	txt("The swarm is still outside. Leave now to win!" if run.escaping else "Shop and train here, or return to the arena to collect loot.",480,399,16,FAINT,true)
 	button("proceed",advance,614,428,205,42,true)
-	button("back","Return to room",140,428,178,42)
+	button("back","Rejoin swarm" if run.escaping else "Return to room",140,428,178,42)
 	button("sell","Shop",332,428,116,42)
 	button("shop","Upgrades",463,428,136,42)
+
+# Dawn over the treetops. Use stepped silhouettes so the landscape stays
+# crisp at small window sizes, like the dungeon tiles below it.
+func _sunrise():
+	var sky:=[Color("42326b"),Color("8654a0"),Color("ee8296"),Color("ffcc89")]
+	for band in 30:
+		var k:=int(band/10)
+		box(0,band*10,960,10,sky[k].lerp(sky[k+1],(band%10)*0.1))
+	for i in 30:
+		diamond((i*193)%956,10+(i*67)%139,2+sin(i+t*2),Color("ffe7ca"))
+	for i in range(-11,12):
+		var width:=floori(sqrt(130-i*i))*4
+		box(94-width,194+i*4,2*width,4,Color("fff1ac"))
+	for i in 14:
+		var x:=floorf(fposmod(i*137+t*(2+i%3),1070))-95
+		var y:=105+i*47%138
+		box(x,y,90,5,Color("ffc6a8"))
+		box(x+34,y-5,36,5,Color("ffc6a8"))
+	for layer in 3:
+		var col:Color=[Color("a06086"),Color("603e78"),Color("33345d")][layer]
+		for i in 120:
+			var y:=235+layer*57+floorf(11*sin(i*0.19+layer*4)+5*cos(i*0.44))*4
+			box(i*8,y,8,540-y,col)
+	for i in 29:
+		var x:=i*36-6
+		var y:=316+((i*79)%103)
+		var col:=Color("202444")
+		box(x-4,y+50,8,140,col)
+		for branch in 3:
+			for j in 8:
+				var radius:=4*(j+1+branch)
+				box(x-radius,y+branch*25+j*8,radius*2,8,col)
+	box(0,471,960,69,Color("171731"))
+	for i in 90:
+		var x:=i*53%960
+		var y:=473+i*7%69
+		box(x,y,3,8,Color("407065"))
+		diamond(x,y,3,MINT if i%3 else GOLD)

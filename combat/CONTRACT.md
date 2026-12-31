@@ -4,7 +4,7 @@ Actor positions are centers. Distances are world pixels, times are seconds, posi
 
 ## Input and equipment
 
-- `battle.setup(map, level, hero, stats, hard)` creates the actors. `stats.weapon` is an integer form, defaulting to 0. The base attacks live in `roster.gd`. Forms 1–12 patch those attacks via `relics.gd`. Form 3 comes from the full-clear chest and always enhances Q.
+- `battle.setup(map, level, hero, stats, hard)` creates the actors. `stats.weapon` is an integer form, defaulting to 0. The base attacks live in `roster.gd`. Forms 1–17 modify moves via `relics.gd`. Form 3 comes from the full-clear chest and enhances Q. Forms 13–15 replace both weapon attacks, including the hero selection text, and keep the original Q.
 - Call `battle.update_stats(profile.stats(id))` whenever equipment or training changes. Each refresh applies `max_hp`, `damage`, `armor` and `weapon`. Optional `speed_bonus`, `regen`, `stamina_regen` and `parry_time` add to base values. A positive `dodge` shortens the roll cooldown. Swapping gear can lower HP to the new cap and never grants healing.
 - Pass a direction vector for `move` and a unit vector for `aim`. Hold `attack` to repeat a weapon attack. Set `alt` to choose its second move. Hold `charge` and release it to use the special.
 - Hold `sprint` to increase speed. The player has `stamina` from 0 to 100. Movement while sprinting consumes 24 per second. Recovery starts after 0.58 seconds at 31 per second. At zero, `exhausted` prevents another sprint until 30 stamina. Dodges remain available.
@@ -21,7 +21,7 @@ Actor positions are centers. Distances are world pixels, times are seconds, posi
 
 - A non-boss with a clear 258 px sight line raises an alert. Other ordinary monsters within 258 px of that observer and visible to it also become `awake`. The first time a sleeping ally answers a call, the simulation emits an `alert` event with `kind` and `pos`. Hearing an alert alone cannot relay it. Awake monsters follow walkable paths across rooms and continue chasing after losing sight. Closed gates block sight, alerts and pathfinding. Bosses stay in the arena.
 - Enhanced enemies on hard mode receive one, two or three different halo powers. Each group of four enhanced spawns randomly draws from one single, two doubles and one triple.
-- The first attack and every second attack after it carry the floor element, including boss strikes. The `element` field travels with warnings, shots, attack events and effects. An empty string means an ordinary attack. Each launched shot retains the element from its own warning.
+- Only boss patterns listed in `bosses.gd` under `ELEMENTAL_PATTERNS` carry the floor element. King Ribbit and all ordinary enemies, including the pursuing swarm, use physical attacks. The `element` field travels with warnings, shots, attack events and effects. An empty string means an ordinary attack. Each launched shot retains the element from its own warning.
 - An unblocked elemental hit emits an `element` event with `element` and `pos`. `player.ailment` and `player.ailment_time` describe the current effect and remaining seconds. Another elemental hit refreshes the duration. A successful parry or a protected dodge prevents the effect.
 
 | Floor | Element | Effect |

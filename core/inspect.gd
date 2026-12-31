@@ -7,11 +7,16 @@ static func publish(game):
 	var run=game.run
 	if run:
 		var a:Dictionary=run.battle.player
+		if game.screen=="secret":
+			d.merge({"secretX":game.secret_pos.x,"secretY":game.secret_pos.y,
+				"walking":not game.secret_move.is_zero_approx(),"facing":game.secret_facing.x})
 		var chest:Dictionary=run.chests[0] if not run.chests.is_empty() else {"pos":Vector2.ZERO,"open":false}
 		d.merge({"bossOnly":run.boss_only,"report":run.floor_stats,"portal":run.in_portal,
 			"mapAllowed":not run.hard and not run.boss_only,"bossHp":run.battle.boss.hp,
 			"bossX":run.battle.boss.pos.x,"bossY":run.battle.boss.pos.y,
-			"exitX":run.map.exit.x,"exitY":run.map.exit.y,"hasKey":run.has_key})
+			"exitX":run.portal_pos().x,"exitY":run.portal_pos().y,"hasKey":run.has_key,
+			"startX":run.map.start.x,"startY":run.map.start.y,"escaping":run.escaping,
+			"rifts":run.rifts.size(),"pursuers":run.battle.enemies.filter(func(m):return m.get("pursuer",false)).size() if run.escaping else 0})
 		d.merge({"hp":a.hp,"max":a.max_hp,"x":a.pos.x,"y":a.pos.y,"dodge":a.dodge_cd,
 			"mode":a.mode,"swing":a.swing,"charge":a.charge,"cooldown":a.cooldown,
 			"stamina":a.stamina,"parry":a.parry_cd,"hardRun":run.hard,

@@ -70,23 +70,38 @@ func _init():
 				run.tick(1.0/60,{"attack":true,"aim":Vector2.RIGHT})
 				if b.boss.hp<=0: break
 			assert(b.boss.hp<=0 and run.drops.size()==1 and p.keys==level-1)
+			assert(run.escaping==(level==5))
+			if level==5:
+				assert(run.events.any(func(e):return e.type=="escape"))
+				assert(run.portal_pos()==run.map.start and run.rifts.size()>=3)
+				assert(run.escape_direction().dot(b.player.pos.direction_to(b.boss.pos))>0.9)
 			b.player.pos=run.map.exit
 			run.tick(0.02,{"interact":true})
-			assert(run.level==level and run.result=="")
+			assert(run.level==level and run.result=="" and not run.in_portal)
 			b.player.pos=run.drops[0].pos
 			p.prefs.auto=level!=2
 			run.tick(0.02,{"interact":level==2})
 			assert(p.keys==level and run.drops.is_empty())
-			b.player.pos=run.map.exit
+			if level==5:
+				b.player.pos=run.map.exit
+				run.tick(0.02,{"interact":true})
+				assert(not run.in_portal and run.result=="" and p.wins==0)
+				assert(run.escape_direction().is_normalized())
+				run._drop({"kind":"coin","count":1},run.map.start)
+				p.prefs.auto=false
+			b.player.pos=run.portal_pos()
 			run.tick(0.02,{"interact":true})
 			assert(run.in_portal and run.floor_stats.kills==run.map.spawns.size())
 			assert(run.floor_stats.chests==2 and run.result=="")
 			var time:float=run.elapsed
+			var flight:float=run.floor_stats.escape_time
+			var rifts:Array=run.rifts.duplicate(true)
 			run.tick(1.0,{"move":Vector2.RIGHT,"interact":true})
 			assert(run.elapsed==time and run.in_portal and run.battle==b)
+			assert(run.floor_stats.escape_time==flight and run.rifts==rifts)
 			run.resume_room()
 			run.tick(0.02,{"interact":true})
-			assert(run.in_portal and p.keys==level and b.player.pos==run.map.exit)
+			assert(run.in_portal and p.keys==level and b.player.pos==run.portal_pos())
 			run.tick(0.0,{"proceed":true})
 			assert(not run.in_portal)
 			count+=1
@@ -112,14 +127,84 @@ func _init():
 		duel.battle.hurt_player(11)
 		duel.tick(0.02,{})
 		assert(duel.floor_stats.damage==11-duel.battle.player.armor)
+		duel.battle.hurt_mob(duel.battle.boss,99999,duel.battle.player.pos,0,0)
+		duel.tick(0.02,{})
+		assert(not duel.escaping and duel.rifts.is_empty() and duel.portal_pos()==duel.map.exit)
+		duel.battle.player.pos=duel.battle.boss.pos
+		duel.tick(0.02,{})
+		duel.battle.player.pos=duel.portal_pos()
+		duel.tick(0.02,{"interact":true})
+		duel.tick(0.0,{"proceed":true})
+		assert(duel.result=="victory" and debug.wins==0)
 	var secret=Run.new(debug,"mage",711)
 	secret.battle.player.pos=secret.secret_door
 	assert(secret.target().action=="secret")
 	secret.tick(0.02,{"interact":true})
 	assert(secret.events.any(func(e):return e.type=="secret"))
 	_full_bag()
-	print("PASS twelve heroes, 60 floors, three gates each, relics, defeat and replay")
+	_flight()
+	print("PASS twelve heroes, 60 floors, three gates each, relics, defeat, replay and escape")
 	quit()
+
+func _flight():
+	# Isolate the final room. The three open gates must still connect
+	# the arena and the entrance, including the right-angled corridors.
+	var args:=OS.get_cmdline_user_args()
+	var seeds:=24 if args.is_empty() else maxi(24,int(args[0]))
+	for seed_value in seeds:
+		var profile:=Profile.new()
+		profile.prefs.hard=seed_value%2==1
+		var run:=Run.new(profile,"knight",seed_value,5)
+		var b=run.battle
+		for gate in run.map.doors: run.map.unlock(gate.id)
+		b.enemies=[b.boss]
+		b.player.pos=b.boss.pos
+		run.tick(0.02,{})
+		b.hurt_mob(b.boss,99999,b.player.pos,0,0)
+		run.tick(0.02,{})
+		assert(run.has_key and run.escaping and not run.in_portal)
+		assert(not run.map.path(b.player.pos,run.portal_pos()).is_empty())
+		var start:Vector2=b.player.pos
+		# Follow the actual compass through the wall collision system without
+		# combat, which is independently covered by the real-time pilots.
+		for i in 1600:
+			if b.player.pos.distance_to(run.portal_pos())<32: break
+			var move:Vector2=run.escape_direction()*12.0
+			b.player.pos=run.map.slide(b.player.pos,move,b.player.radius)
+		assert(b.player.pos.distance_to(run.portal_pos())<32,"Escape route seed %d"%seed_value)
+		b.player.pos=start
+		assert(run.rifts.size()>=3 and b.enemies.is_empty())
+		for rift in run.rifts:
+			assert(run.map.walkable(rift.pos,12.0) and b.player.pos.distance_to(rift.pos)>=95)
+			assert(rift.remaining==rift.duration and rift.duration>1.0)
+		var count:=run.rifts.size()
+		for i in 48:run.tick(1.0/30,{})
+		assert(run.rifts.is_empty() and b.enemies.size()==count)
+		for m in b.enemies:
+			assert(m.pursuer and m.awake and m.gate==-1)
+			b.hurt_mob(m,99999,b.player.pos,0,0)
+		run.tick(0.02,{})
+		assert(run.drops.is_empty() and profile.keys==1 and profile.coins==0)
+		assert(run.floor_stats.kills==1+count and b.enemies.is_empty())
+		# Reinforcements keep arriving even after fully clearing one wave.
+		for i in 120:run.tick(1.0/30,{})
+		assert(not run.rifts.is_empty())
+		if seed_value==0:
+			b.player.guard=60.0
+			for i in 1200:
+				run.tick(1.0/30,{})
+				assert(b.enemies.size()+run.rifts.size()<=run.Escape.LIMIT)
+			assert(b.enemies.size()==run.Escape.LIMIT)
+			b.player.guard=0.0
+		if seed_value==1:
+			# Standing still after the boss should be genuinely dangerous.
+			for i in 600:
+				run.tick(1.0/30,{})
+				if run.result=="defeat": break
+		else:
+			b.hurt_player(99999)
+			run.tick(0.02,{"proceed":true})
+		assert(run.result=="defeat" and profile.wins==0 and profile.keys==1)
 
 func _full_bag():
 	var p:=Profile.new()

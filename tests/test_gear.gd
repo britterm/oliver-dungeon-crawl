@@ -23,10 +23,10 @@ func _init():
 	fixture.spawns.clear()
 	fixture.spawns.append({"kind":"boar","pos":fixture.start+Vector2.RIGHT*40})
 	for hero in Roster.HEROES:
-		for form in range(1,13):
+		for form in range(1,18):
 			_item(hero,form)
 		_trade(hero)
-	check(seen.size()==288,"288 distinct non-starter equipment names")
+	check(seen.size()==408,"408 distinct non-starter equipment names")
 	_rolls()
 	print("Gear: %d checks, %d failures"%[checks,failures])
 	quit(int(failures!=0))
@@ -65,11 +65,45 @@ func _item(hero:String,form:int):
 	check(p.equip(hero,"armor",0),label_+" removed")
 	sim.update_stats(p.stats(hero))
 	check(a.hp==hp and a.max_hp==base.max_hp and a.regen==Roster.REGEN_PLAYER,label_+" resets on unequip")
-	if form>=4: _move(sim,hero,form)
+	if form in [13,14,15]:
+		_style(p,hero,form)
+	elif form>=4: _move(sim,hero,form)
+
+func _style(p,hero:String,form:int):
+	var label_:=Eco.label(hero,"weapon",form)
+	for mode in 2:
+		var sim:=Battle.new()
+		sim.setup(fixture,1,hero,p.stats(hero))
+		var a:Dictionary=sim.player
+		var m:Dictionary=sim.enemies.front()
+		m.rest=2.0
+		var spec:=Eco.Weapons.move_for(hero,form,mode)
+		var hint:=Eco.Weapons.attack_desc(hero,form,mode)
+		check(Eco.Weapons.attack_name(hero,form,mode).length()<=13,label_+" attack name fits")
+		check(hint.length()<=39 and hint.length()>4,label_+" attack tip fits")
+		check(spec.reach<=220 and spec.delay>0 and spec.power>0,label_+" attack tuning")
+		for other in [0,13,14,15]:
+			if other==form: continue
+			var baseline:=Eco.Weapons.move_for(hero,other,mode)
+			check(spec.style!=baseline.style or spec.reach!=baseline.reach or spec.delay!=baseline.delay,label_+" changes attack "+str(mode))
+		sim.tick(1.0/60,{"attack":true,"alt":mode==1,"aim":Vector2.RIGHT})
+		check(a.mode==mode and a.attack_cd==spec.delay,label_+" cadence")
+		var visuals:Array=sim.effects+sim.shots
+		check(not visuals.is_empty() and visuals.all(func(v):return v.hero and v.weapon==form and v.mode==mode),label_+" effects")
+		sim.tick(0.27,{})
+		check(m.hp<m.max_hp,label_+" hits in mode "+str(mode))
+		if spec.has("slow"): check(m.slow>0,label_+" slows")
+		if spec.has("step"): check(a.pos.x>fixture.start.x,label_+" advances")
+	var special:=Eco.Weapons.move_for(hero,form,2)
+	var original:Dictionary=Roster.HEROES[hero].moves[2]
+	special.erase("tint")
+	var baseline:Dictionary=original.duplicate()
+	baseline.erase("tint")
+	check(special==baseline,label_+" preserves the hero's special")
 
 func _move(sim,hero:String,form:int):
 	# The three original weapons have live move tests in test_combat.gd.
-	var mode:=0 if form in [4,6,9,12] else 1
+	var mode:=0 if form in [4,6,9,12,16] else 1
 	var label_:=Eco.label(hero,"weapon",form)
 	var base:Dictionary=Roster.HEROES[hero].moves[mode]
 	var spec:=Eco.Weapons.move_for(hero,form,mode)
@@ -77,7 +111,8 @@ func _move(sim,hero:String,form:int):
 	var m:Dictionary=sim.enemies.front()
 	# Keep the target outside the knight/paladin dash so the split
 	# bolts are still visible on the first tick.
-	if form==10: m.pos+=Vector2.RIGHT*48
+	if form==10 or (form==17 and hero in ["knight","paladin"]): m.pos+=Vector2.RIGHT*48
+	if form==16: a.hp=0.49*a.max_hp
 	m.rest=2.0
 	a.stamina=50.0
 	sim.tick(1.0/60,{"attack":true,"alt":mode==1,"aim":Vector2.RIGHT})
@@ -86,10 +121,12 @@ func _move(sim,hero:String,form:int):
 		5,6,10,12: check(spec.has("echo") and sim.effects.size()+sim.shots.size()>=2,label_+" second effect")
 		9: check(a.guard>0,label_+" shield")
 		11: check(a.stamina>=59 and spec.power>base.power,label_+" stamina and power")
+		17: check(sim.shots.size()>=8 and spec.echo.count==8,label_+" slowing stars")
 	sim.tick(0.25,{})
 	check(a.mode==mode and m.hp<m.max_hp,label_+" hits")
 	if form==7: check(m.slow>1.0,label_+" lasting slow")
 	if form==8: check(spec.push<0,label_+" pull")
+	if form==16: check(m.max_hp-m.hp>a.damage*base.power*1.2,label_+" bonus when hurt")
 
 func _trade(hero:String):
 	var p:=Profile.new()
@@ -106,7 +143,7 @@ func _trade(hero:String):
 		p.coins=price-1
 		check(not p.buy(hero,slot,1) and p.coins==price-1,slot+" insufficient funds")
 		p.coins=balance
-		for invalid in [-1,0,3,13]:
+		for invalid in [-1,0,3,18]:
 			check(not p.buy(hero,slot,invalid),slot+" starter, relic, invalid purchase rejected")
 		for form in [1,2,4,5,6,7,8,9,10]:
 			balance=p.coins
@@ -134,6 +171,11 @@ func _rolls():
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=2287
 	for chest in [true,false]:
+		var odds:Dictionary=Eco.CHEST if chest else Eco.ENEMY
+		var total:=0
+		for weight in odds.values(): total+=weight
+		check(total==100 and odds.potion==(9 if chest else 2),"stable potion odds")
+		check(odds.whetstone==odds.rivet and odds.rivet==(20 if chest else 5),"raised improvement supply odds")
 		var choices:={"weapon":{},"armor":{}}
 		for i in 8000:
 			var item:=Eco.roll(rng,chest,1+i%5)
@@ -141,4 +183,4 @@ func _rolls():
 				choices[item.kind][item.count]=true
 		for slot in choices:
 			var found:Dictionary=choices[slot]
-			check(found.size()==11 and not found.has(0) and not found.has(3),slot+" random pool excludes starter and relic")
+			check(found.size()==16 and not found.has(0) and not found.has(3),slot+" random pool excludes starter and relic")

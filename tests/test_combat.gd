@@ -463,42 +463,54 @@ func _pursuit() -> void:
 func _elements() -> void:
 	for level in range(1, 6):
 		var floor_spec: Dictionary = Map.Settings.FLOORS[level - 1]
-		var element: String = Data.FLOOR_ELEMENTS[level - 1]
-		var actors: Array = floor_spec.mobs + [floor_spec.boss]
-		for kind in actors:
-			var sim = make(kind,"knight",23.0)
-			var m: Dictionary = sim.enemies[0]
-			sim.level = level
-			if m.boss:
-				m.pos = fixture.boss_room.get_center()
-				sim.player.pos = m.pos - Vector2(30,0)
-			m.rest = 0.0
-			sim.tick(DT, {})
-			check(not sim.warnings.is_empty() and sim.warnings.all(func(mark):return mark.element == element), kind + " first attack matches floor")
-			if element != "":
-				check(sim.warnings[0].color == Data.ELEMENTS[element].color, kind + " elemental warning color")
-			m.timer = DT
-			sim.tick(DT, {})
-			var visuals: Array = sim.shots + sim.effects
-			check(not visuals.is_empty() and visuals.all(func(v):return v.element == element), kind + " elemental strike")
-			if not m.boss:
+		for kind in floor_spec.mobs:
+			for intent in 2:
+				var sim = make(kind,"knight",23.0)
+				var m: Dictionary = sim.enemies[0]
+				sim.level = level
+				m.rest = 0
+				m.intent = intent
+				sim.tick(DT, {})
+				check(not sim.warnings.is_empty() and sim.warnings.all(func(mark):return mark.element == ""), kind + " ordinary warning")
+				m.timer = DT
+				sim.tick(DT, {})
+				var visuals: Array = sim.shots + sim.effects
+				check(not visuals.is_empty() and visuals.all(func(v):return v.element == ""), kind + " ordinary strikes")
 				sim.tick(0.35, {})
-				check(sim.player.ailment == element, kind + " applies the floor effect on hit")
-			m.rest = 0.0
-			sim.player.pos = m.pos - Vector2(16,0)
+				check(sim.player.ailment.is_empty(), kind + " never inflicts an element")
+		var sim = make(floor_spec.boss)
+		var boss: Dictionary = sim.boss
+		sim.level = level
+		var patterns := {}
+		var charged := 0
+		for i in 80:
+			boss.pos = fixture.boss_room.get_center()
+			sim.player.pos = boss.pos - Vector2(72,0)
+			sim.player.hp = sim.player.max_hp
+			sim.player.guard=0
+			sim.player.ailment=""
+			sim.player.ailment_time=0
+			sim.shots.clear()
+			sim.effects.clear()
+			boss.rest = 0
 			sim.tick(DT, {})
-			check(not sim.warnings.is_empty() and sim.warnings[0].element == "", kind + " alternates with an ordinary attack")
-
-	var missile = make("fairy","knight",72.0)
-	missile.level = 2
-	var caster: Dictionary = missile.enemies[0]
-	caster.rest = 0.0
-	missile.tick(DT, {})
-	caster.timer = DT
-	missile.tick(DT, {})
-	caster.element = ""
-	missile.tick(0.5, {})
-	check(missile.player.ailment == "spore", "Launched shot keeps the cast's element")
+			var element: String = boss.element
+			if boss.pattern not in patterns and element!="": charged += 1
+			patterns[boss.pattern]=element
+			check(not sim.warnings.is_empty() and sim.warnings.all(func(mark):return mark.element == element), boss.kind + " element matches warning")
+			if element != "":
+				check(element==Data.FLOOR_ELEMENTS[level-1] and sim.warnings[0].color == Data.ELEMENTS[element].color, boss.kind + " warning color")
+			boss.timer=DT
+			sim.tick(DT,{})
+			var visuals:Array=sim.shots+sim.effects
+			check(not visuals.is_empty() and visuals.all(func(v):return v.element==element),boss.kind+" effect matches warning")
+			if level==2 and boss.pattern==1:
+				boss.element=""
+				sim.tick(0.55,{})
+				check(sim.player.ailment=="spore","Spore volley retains its original element")
+			if patterns.size()==(5 if level>=4 else 4):break
+		check(patterns.size()==(5 if level>=4 else 4),boss.kind+" saw all patterns")
+		check(charged==0 if level==1 else (charged>0 and charged<patterns.size()/2.0),boss.kind+" only selected patterns are elemental")
 
 func _status_effects() -> void:
 	for element in Data.ELEMENTS:

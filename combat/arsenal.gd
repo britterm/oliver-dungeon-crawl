@@ -20,6 +20,8 @@ static func use(sim, dt: float, cmd: Dictionary) -> void:
 	elif not cmd.get("attack", false) or p.attack_cd > 0.0:
 		return
 	var spec := Relics.move_for(p.kind, p.weapon, mode)
+	if spec.has("low_hp_bonus") and p.hp < p.max_hp * 0.5:
+		strength += spec.low_hp_bonus
 	p.attack_cd = spec.delay
 	p.swing = 1.0
 	p.mode = mode
