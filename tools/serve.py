@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 HOST = "127.0.0.1"
-MARKER = "X-Oliver-Dungeon"
+MARKER = "X-Capes-And-Catacombs"
 
 
 class GameFiles(SimpleHTTPRequestHandler):

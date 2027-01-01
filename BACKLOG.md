@@ -1,5 +1,9 @@
 # Capes & Catacombs release checklist
 
+## Sharing the game
+
+- [x] Use the game title for the repository, Pages links and accessible game label. Keep the designer’s signature in the hidden room and omit the name from the title screen and public guides. Preserve existing saves.
+
 ## Practice destinations and attack warnings
 
 | Milestone | Depends on | Acceptance | Status |
@@ -36,7 +40,7 @@ This update supersedes the earlier gear counts and hard-mode map rules.
 | Upward sprint dodge | Controls | Buffer a quick press once, preserve direction and allow a late movement key. Test both north bindings, Ctrl, Space, X and middle mouse in Chrome | Passed |
 | Release | All above | Verify pilots, migration, generation, portal and boss practice in the exported game, update the guide and review the public files | Passed |
 
-## Oliver’s expansion
+## Dungeon expansion
 
 | Milestone | Depends on | Acceptance | Status |
 |---|---|---|---|
@@ -56,7 +60,7 @@ Items are marked complete after integration checks. Dependencies appear in paren
 
 ## 1. Foundation
 
-- [x] A1 Capture all sections of Oliver’s v0.3 design, review comments and resolve open decisions. Preserve the confirmed controls and progression.
+- [x] A1 Capture all sections of the v0.3 design, review comments and resolve open decisions. Preserve the confirmed controls and progression.
 - [x] A2 (A1) Establish project, module contracts, test ownership and renderer. Godot 4.6.1 and Web no-threads templates available locally.
 - [x] A3 (A2) Configure InputMap, camera and fixed simulation. WASD and arrows normalize, pointer aims in world coordinates, focus loss pauses, inventory cannot leak clicks.
 

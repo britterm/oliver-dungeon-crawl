@@ -21,7 +21,7 @@ func title():
 	button("unlock","Unlocks",69,363,252,38)
 	button("controls","How to play",69,412,121,36)
 	button("settings","Settings",200,412,121,36)
-	txt("A game designed by Oliver",x,493,15,Color("d3d4e7"),true,false,4)
+	txt("Five floors. One way out.",x,493,15,Color("d3d4e7"),true,false,4)
 
 func heroes():
 	var shop:bool=game.screen=="shop"

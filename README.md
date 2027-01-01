@@ -1,20 +1,20 @@
 # Capes & Catacombs
 
-**[Play in your browser](https://britterm.github.io/oliver-dungeon-crawl/)** · Desktop keyboard and mouse required.
+**[Play in your browser](https://britterm.github.io/capes-and-catacombs/)** · Desktop keyboard and mouse required.
 
-![Oliver’s heroes at the dungeon entrance](assets/cover.png)
+![Heroes at the dungeon entrance](assets/cover.png)
 
-A five-floor fantasy adventure designed by Oliver. Start with a Knight, Archer or Mage. Hunt for three gate keys on each floor, challenge five bosses and recruit nine more heroes.
+A five-floor fantasy adventure. Start with a Knight, Archer or Mage. Hunt for three gate keys on each floor, challenge five bosses and recruit nine more heroes.
 
 ## Practice without saving
 
-[Open the practice version](https://britterm.github.io/oliver-dungeon-crawl/?debug=true) or [practice on this Mac](http://127.0.0.1:8731/?debug=true) while the launcher is running. Choose **Play**, pick any of the twelve heroes, then open **Practice menu**.
+[Open the practice version](https://britterm.github.io/capes-and-catacombs/?debug=true) or [practice on this Mac](http://127.0.0.1:8731/?debug=true) while the launcher is running. Choose **Play**, pick any of the twelve heroes, then open **Practice menu**.
 
 - **Enemy run** starts in the Star Eater’s lair with the boss defeated, the key collected and the first wave arriving. Follow the arrows to the entrance. To rehearse one stretch, open **Rooms** on floor 5, turn **Enemy run** on, then select any room. Each start begins a fresh wave there.
 - Pick a **floor name** for a full crawl. **Rooms** shows the connections, treasure, key carriers and gates for that layout. Choose a room to start inside it with earlier gates open. A gate shortcut gives you the right key to test F. **Relic chest** sets up a full clear with the boss alive.
 - Choose a **boss name** for a sealed duel or **Half HP** for its second phase. A duel ends in the arena. To continue the crawl after a boss, pick the **Boss** tile on the room diagram instead.
 - Jump straight to the **Secret room**, any portal report, either ending, the shop or upgrades. **+1000 coins** funds purchases in practice. Reports count only what happened during the shortcut and subsequent play.
-- During practice press **J** to leave the current run for the menu or **T** to retry your last start on the same layout. **New layout** rolls a fresh seed. Set a specific starting seed with [debug=true&seed=411](https://britterm.github.io/oliver-dungeon-crawl/?debug=true&seed=411).
+- During practice press **J** to leave the current run for the menu or **T** to retry your last start on the same layout. **New layout** rolls a fresh seed. Set a specific starting seed with [debug=true&seed=411](https://britterm.github.io/capes-and-catacombs/?debug=true&seed=411).
 
 Your practice wallet, gear, upgrades and settings last until you reload the page. The regular save stays untouched. Hard mode still hides the maps while playing.
 

@@ -1,6 +1,6 @@
 # Capes & Catacombs
 
-Read README.md for the release choices, controls, tests and limitations. Update BACKLOG.md as work lands. Oliver’s expansion in BACKLOG.md supersedes the original roster, combat and floor counts. This existing repository is the project root.
+Read README.md for the release choices, controls, tests and limitations. Update BACKLOG.md as work lands. The expansion in BACKLOG.md supersedes the original roster, combat and floor counts. This existing repository is the project root.
 
 - Use Godot 4.6.1, GDScript, Compatibility and the Web preset with threads disabled. Prefer explicit preloads and typed local values. Never infer a Variant with `:=`.
 - main.gd owns input dispatch, fixed ticks and screen transitions. core/run.gd coordinates one seeded adventure. Only core/profile.gd writes durable state. Use in-memory profiles in tests and a temporary file for persistence checks. Never load a player's browser profile for automation.
